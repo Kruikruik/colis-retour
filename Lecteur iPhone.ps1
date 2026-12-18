@@ -1,0 +1,652 @@
+﻿# Lecteur iPhone pour « Enregistrement colis retour.html »
+# Lit l'iPhone / iPad branché en USB (même service Apple que 3uTools) et le donne à la page sur http://127.0.0.1:41990/etat
+# Il faut à côté de ce fichier un dossier « go-ios » (ios.exe) ou « libimobiledevice » (ideviceinfo.exe).
+# Ne modifie rien sur l'appareil : il lit seulement ses informations.
+$ErrorActionPreference = 'Continue'
+try { $Host.UI.RawUI.WindowTitle = 'Lecteur iPhone - colis retour (laisse cette fenetre ouverte)' } catch {}
+$Port = 41990
+$Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+function Find-Exe([string]$name) {
+  $p = Join-Path $Dir $name
+  if (Test-Path -LiteralPath $p) { return $p }
+  foreach ($d in (Get-ChildItem -LiteralPath $Dir -Directory -ErrorAction SilentlyContinue)) {
+    if ($d.Name -notmatch 'ios|imobile|idevice|lecteur|platform-tools|adb') { continue }
+    $hit = Get-ChildItem -LiteralPath $d.FullName -Filter $name -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($hit) { return $hit.FullName }
+  }
+  $c = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($c) { return $c.Source }
+  return $null
+}
+
+$GoIos = Find-Exe 'ios.exe'
+$IdInfo = Find-Exe 'ideviceinfo.exe'
+$IdId = $null; $IdPair = $null
+if ($IdInfo) { $IdId = Join-Path (Split-Path -Parent $IdInfo) 'idevice_id.exe'; $IdPair = Join-Path (Split-Path -Parent $IdInfo) 'idevicepair.exe' }
+$Tool = $null
+if ($GoIos) { $Tool = 'go-ios' } elseif ($IdInfo) { $Tool = 'libimobiledevice' }
+
+# lance un programme, attend au plus $ms millisecondes, rend sa sortie
+function Run([string]$exe, [string]$argline, [int]$ms = 10000, $enc = [System.Text.Encoding]::UTF8) {
+  try {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe; $psi.Arguments = $argline
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $enc; $psi.StandardErrorEncoding = $enc
+    $psi.WorkingDirectory = Split-Path -Parent $exe
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit($ms)) { try { $p.Kill() } catch {}; return @{ out = ''; err = 'pas de reponse'; code = -1 } }
+    $p.WaitForExit()
+    return @{ out = [string]$o.Result; err = [string]$e.Result; code = $p.ExitCode }
+  } catch { return @{ out = ''; err = [string]$_; code = -2 } }
+}
+
+function Parse-Json([string]$text) {
+  if (-not $text) { return $null }
+  $lines = $text -split "`r?`n"
+  for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+    $l = $lines[$i].Trim()
+    if ($l.StartsWith('{')) { try { return ($l | ConvertFrom-Json) } catch {} }
+  }
+  try { return ($text | ConvertFrom-Json) } catch { return $null }
+}
+
+# « Cle: valeur » (sortie d'ideviceinfo)
+function Parse-KV([string]$text) {
+  $h = @{}
+  foreach ($l in ($text -split "`r?`n")) {
+    if ($l -match '^([A-Za-z0-9]+):\s?(.*)$') { $h[$Matches[1]] = $Matches[2].Trim() }
+    elseif ($l -match '^\s+(fm-[A-Za-z0-9-]+):\s?(.*)$') { $h[$Matches[1]] = $Matches[2].Trim() }   # NonVolatileRAM (Localiser)
+  }
+  return $h
+}
+
+# cherche une cle n'importe ou dans un objet JSON ou un tableau de cles
+function Find-Val($o, [string]$name, [int]$depth = 0) {
+  if ($null -eq $o -or $depth -gt 6) { return $null }
+  if ($o -is [hashtable]) { if ($o.ContainsKey($name)) { return $o[$name] }; return $null }
+  if ($o -is [System.Management.Automation.PSCustomObject]) {
+    foreach ($p in $o.PSObject.Properties) { if ($p.Name -eq $name) { return $p.Value } }
+    foreach ($p in $o.PSObject.Properties) { $v = Find-Val $p.Value $name ($depth + 1); if ($null -ne $v) { return $v } }
+    return $null
+  }
+  if ($o -is [System.Collections.IEnumerable] -and -not ($o -is [string])) {
+    foreach ($i in $o) { $v = Find-Val $i $name ($depth + 1); if ($null -ne $v) { return $v } }
+  }
+  return $null
+}
+
+function From-B64($v) {
+  if (-not $v) { return $null }
+  try { return ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$v))).Trim([char]0).Trim() } catch { return $null }
+}
+
+function To-Bool($v) {
+  if ($null -eq $v) { return $null }
+  $s = ([string]$v).Trim().ToLower()
+  if ($s -eq 'true' -or $s -eq '1') { return $true }
+  if ($s -eq 'false' -or $s -eq '0') { return $false }
+  return $null
+}
+
+function Get-Udids {
+  if ($Tool -eq 'go-ios') {
+    $r = Run $GoIos 'list' 8000
+    $l = Find-Val (Parse-Json $r.out) 'deviceList'
+    return @($l | Where-Object { $_ } | ForEach-Object { [string]$_ })
+  }
+  $r = Run $IdId '-l' 8000
+  return @(($r.out -split "`r?`n") | ForEach-Object { ($_.Trim() -split '\s+')[0] } | Where-Object { $_ -match '^[0-9A-Fa-f-]{20,}$' })
+}
+
+$script:Raw = [ordered]@{}
+$script:Paired = @{}
+
+function Read-Device([string]$u) {
+  $d = [ordered]@{ state = 'lecture'; udid = $u; tool = $Tool; at = (Get-Date).ToString('s') }
+  $script:Raw = [ordered]@{ udid = $u }
+  if ($Tool -eq 'go-ios') {
+    $r = Run $GoIos "info --udid=$u" 15000; $script:Raw.info = $r
+    $src = Parse-Json $r.out
+  } else {
+    $r = Run $IdInfo "-u $u" 15000; $script:Raw.info = $r
+    $src = Parse-KV $r.out
+  }
+  $sn = Find-Val $src 'SerialNumber'; $pt = Find-Val $src 'ProductType'
+  if (-not $sn -or -not $pt) {
+    $txt = ($r.err + ' ' + $r.out)
+    if ($txt -match 'Pair|pair|Trust|trust|Password|password|Passcode|passcode|HostID|SessionInactive|InvalidHostID|-17|-19') {
+      $d.state = 'confiance'
+      if (-not $script:Paired.ContainsKey($u)) {   # fait apparaitre « Faire confiance » sur l'iPhone, une seule fois
+        $script:Paired[$u] = 1
+        if ($Tool -eq 'go-ios') { $script:Raw.pair = Run $GoIos "pair --udid=$u" 6000 } elseif (Test-Path -LiteralPath $IdPair) { $script:Raw.pair = Run $IdPair "-u $u pair" 6000 }
+      }
+      if ($Tool -ne 'go-ios') {   # sans confiance : ce que l'appareil donne quand meme (modele, parfois le SN)
+        $s2 = Parse-KV (Run $IdInfo "-u $u -s" 8000).out
+        if (Find-Val $s2 'ProductType') { $d.state = 'partiel'; $d.productType = Find-Val $s2 'ProductType'; $d.sn = Find-Val $s2 'SerialNumber'; $d.ios = Find-Val $s2 'ProductVersion' }
+      }
+    } else {
+      $d.state = 'erreur'; $d.message = ($txt.Trim() -replace '\s+', ' ')
+      if ($d.message.Length -gt 200) { $d.message = $d.message.Substring(0, 200) }
+    }
+    return $d
+  }
+  $d.state = 'pret'
+  $d.imei = Find-Val $src 'InternationalMobileEquipmentIdentity'
+  $d.imei2 = Find-Val $src 'InternationalMobileEquipmentIdentity2'
+  $d.sn = $sn; $d.productType = $pt
+  $d.regionInfo = Find-Val $src 'RegionInfo'; $d.modelNumber = Find-Val $src 'ModelNumber'
+  $d.ios = Find-Val $src 'ProductVersion'; $d.activation = Find-Val $src 'ActivationState'
+  $d.color = Find-Val $src 'DeviceColor'; $d.enclosure = Find-Val $src 'DeviceEnclosureColor'; $d.deviceClass = Find-Val $src 'DeviceClass'
+  # « Localiser » : l'iPhone l'écrit dans sa mémoire NonVolatileRAM (fm-activation-locked = YES), comme le lit 3uTools
+  $nv = Find-Val $src 'NonVolatileRAM'
+  $lock = $null; $acc = $null
+  if ($nv) { $lock = Find-Val $nv 'fm-activation-locked'; $acc = Find-Val $nv 'fm-account-masked' }
+  if (-not $lock) { $lock = Find-Val $src 'fm-activation-locked' }
+  if (-not $acc) { $acc = Find-Val $src 'fm-account-masked' }
+  $d.fmip = $null
+  if ($lock) { $d.fmip = ((From-B64 $lock) -eq 'YES') } elseif ($nv) { $d.fmip = $false }
+  $d.fmAccount = From-B64 $acc
+  # stockage (et Localiser autrement si besoin) : facultatifs, rien de grave s'ils ne sont pas lus
+  if ($Tool -eq 'go-ios') {
+    $r2 = Run $GoIos "lockdown get --domain=com.apple.disk_usage --udid=$u" 8000; $script:Raw.disk = $r2
+    $disk = Find-Val (Parse-Json $r2.out) 'TotalDiskCapacity'
+    if (-not $disk) { $r3 = Run $GoIos "diskspace --udid=$u" 8000; $script:Raw.diskspace = $r3; $j3 = Parse-Json $r3.out; foreach ($k in 'TotalDiskCapacity', 'TotalBytes', 'TotalSpace', 'FSTotalBytes') { if (-not $disk) { $disk = Find-Val $j3 $k } } }
+    if ($null -eq $d.fmip) { $r4 = Run $GoIos "lockdown get --domain=com.apple.fmip --udid=$u" 8000; $script:Raw.fmip = $r4; $d.fmip = To-Bool (Find-Val (Parse-Json $r4.out) 'IsAssociated') }
+  } else {
+    $r2 = Run $IdInfo "-u $u -q com.apple.disk_usage -k TotalDiskCapacity" 8000; $script:Raw.disk = $r2; $disk = $r2.out.Trim()
+    if ($null -eq $d.fmip) { $r4 = Run $IdInfo "-u $u -q com.apple.fmip -k IsAssociated" 8000; $script:Raw.fmip = $r4; $d.fmip = To-Bool $r4.out }
+  }
+  $d.disk = ([string]$disk) -replace '[^\d]', ''
+  return $d
+}
+
+$script:Cur = [ordered]@{ state = 'aucun'; tool = $Tool }
+$script:LastRead = Get-Date
+
+# ---------- Android (Samsung, Pixel...) : Windows donne le nom et le numéro de série du téléphone branché, pas l'IMEI ----------
+$VIDS = [ordered]@{ '04E8' = 'Samsung'; '18D1' = 'Google'; '2717' = 'Xiaomi'; '12D1' = 'Huawei'; '2A70' = 'OnePlus'; '22B8' = 'Motorola'; '22D9' = 'Oppo'; '0FCE' = 'Sony'; '2D95' = 'Vivo'; '1004' = 'LG' }
+$GENERIC = 'USB|Composite|Modem|ADB|Interface|Serial|série|Port|Diag|RmNet|NDIS|Driver|Bus|Gadget|Network|Ethernet|Audio|HID|Root|Hub|^MTP|CDC|\(COM\d+\)'
+
+# Samsung : son port « modem » (COM) répond à des questions AT en lecture seule, comme le lisent les outils Samsung :
+# AT+DEVCONINFO (modèle, n° de série, IMEI) puis AT+CGSN (IMEI). Rien n'est modifié sur le téléphone.
+function Read-AT([string]$port) {
+  $buf = ''
+  try {
+    $sp = New-Object System.IO.Ports.SerialPort $port, 115200, ([System.IO.Ports.Parity]::None), 8, ([System.IO.Ports.StopBits]::One)
+    $sp.ReadTimeout = 500; $sp.WriteTimeout = 1000; $sp.DtrEnable = $true; $sp.RtsEnable = $true
+    $sp.Open()
+    # le téléphone répond parfois en retard ou seulement après une 2e question : on réveille le port, on demande, on redemande
+    $sp.Write("AT`r`n"); Start-Sleep -Milliseconds 300; $buf += $sp.ReadExisting()
+    $sp.Write("AT+DEVCONINFO`r`n")
+    $t0 = Get-Date; $step = 0
+    while (((Get-Date) - $t0).TotalSeconds -lt 12) {
+      Start-Sleep -Milliseconds 150; $buf += $sp.ReadExisting()
+      if ($buf -match 'IMEI\(\d{15}\)' -or $buf -match '(?m)^\D*\d{15}\s*$') { Start-Sleep -Milliseconds 300; $buf += $sp.ReadExisting(); break }
+      $el = ((Get-Date) - $t0).TotalSeconds
+      if ($step -eq 0 -and $el -gt 4) { $sp.Write("AT+CGSN`r`n"); Start-Sleep -Milliseconds 200; $sp.Write("AT+DEVCONINFO`r`n"); $step = 1 }
+      elseif ($step -eq 1 -and $el -gt 8) { $sp.Write("AT+DEVCONINFO`r`n"); $step = 2 }
+    }
+    $sp.Close()
+  } catch { $buf += " | erreur port $port : $_" }
+  return $buf
+}
+# stockage d'un Android : la taille de son « Stockage interne », visible quand le téléphone est déverrouillé en « Transfert de fichiers »
+function Get-MtpCapacity([string[]]$names) {
+  try {
+    $pc = (New-Object -ComObject Shell.Application).NameSpace(17)
+    foreach ($it in @($pc.Items())) {
+      if ($names -notcontains [string]$it.Name) { continue }
+      $best = 0
+      foreach ($st in @($it.GetFolder.Items())) { $c = $st.ExtendedProperty('System.Capacity'); if ($c -and [double]$c -gt $best) { $best = [double]$c } }
+      if ($best -gt 0) { return [string][int64]$best }
+    }
+  } catch {}
+  return $null
+}
+
+function Get-Android {
+  $f = ($VIDS.Keys | ForEach-Object { "DeviceID LIKE '%VID_$_%'" }) -join ' OR '
+  $all = @(Get-CimInstance -ClassName Win32_PnPEntity -Filter $f -ErrorAction SilentlyContinue)
+  if ($all.Count -eq 0) { return $null }
+  $sn = $null; $vid = $null
+  foreach ($e in $all) {
+    $id = [string]$e.DeviceID
+    if (-not $vid -and $id -match 'VID_([0-9A-Fa-f]{4})') { $vid = $Matches[1].ToUpper() }
+    if (-not $sn -and $id -match '^USB\\VID_[0-9A-Fa-f]{4}&PID_[0-9A-Fa-f]{4}\\([^\\&]{6,})$') { $sn = $Matches[1] }
+  }
+  $key = 'android:' + $(if ($sn) { $sn } else { $vid })
+  if ($script:Cur.udid -eq $key -and $script:Cur.state -eq 'android') { return $script:Cur }
+  $names = @($all | ForEach-Object { [string]$_.Name } | Where-Object { $_ -and $_ -notmatch $GENERIC } | Select-Object -Unique)
+  $texts = @($all | ForEach-Object { [string]$_.Name; [string]$_.DeviceID })
+  # propriétés du téléphone vu par Windows (une fois par branchement) : on y cherche le modèle (ex. SM-S931B)
+  $props = @()
+  foreach ($e in $all) {
+    try { $props += @(Get-PnpDeviceProperty -InstanceId $e.DeviceID -ErrorAction Stop | Where-Object { $_.Data -is [string] -and $_.Data } | ForEach-Object { $_.KeyName + ' = ' + $_.Data }) } catch {}
+  }
+  $script:Raw = [ordered]@{ android = [ordered]@{ devices = @($all | ForEach-Object { [ordered]@{ name = [string]$_.Name; id = [string]$_.DeviceID } }); props = $props } }
+  $model = $null; $com = $null
+  foreach ($t in ($texts + $props)) {
+    if (-not $model -and $t -match '\b(SM-[A-Z]\d{3}[A-Z0-9]*)') { $model = $Matches[1] }
+    if (-not $com -and $t -match '\((COM\d+)\)') { $com = $Matches[1] }
+  }
+  # nom du téléphone (souvent celui choisi par son propriétaire, ex. « S25 de Jason ») ; le modèle vient de SM-xxxx quand il est là
+  $fn = @($props | Where-Object { $_ -match '^DEVPKEY_Device_FriendlyName = (.+)$' } | ForEach-Object { ($_ -split ' = ', 2)[1] } | Where-Object { $_ -notmatch $GENERIC })
+  $names = @($fn + $names | Select-Object -Unique)
+  $name = ($names | Where-Object { $_ -match 'Galaxy|Pixel|Redmi|Xiaomi|POCO|OnePlus|Moto|Xperia|Nothing|Honor|Oppo|Vivo|S\d{2}' } | Select-Object -First 1)
+  if (-not $name) { $name = $names | Select-Object -First 1 }
+  $imei = $null; $imei2 = $null; $csc = $null
+  if ($com -and $vid -eq '04E8') {
+    $at = Read-AT $com; $script:Raw.android.at = $at
+    if ($at -match 'IMEI\((\d{15})\)') { $imei = $Matches[1] } elseif ($at -match '(?m)^\D*(\d{15})\s*$') { $imei = $Matches[1] }
+    if (-not $model -and $at -match 'MN\((SM-[A-Z0-9]+)\)') { $model = $Matches[1] }
+    if (-not $sn -and $at -match '\bSN\(([A-Z0-9]+)\)') { $sn = $Matches[1] }
+    if ($at -match '\bPRD\(([A-Z0-9]+)\)') { $csc = $Matches[1] }   # région du téléphone (EUX = Europe, BTU = UK...)
+  }
+  $brand = $null; if ($vid -and $VIDS.Contains($vid)) { $brand = $VIDS[$vid] }
+  $disk = Get-MtpCapacity $names
+  return [ordered]@{ state = 'android'; udid = $key; brand = $brand; name = $name; model = $model; sn = $sn; imei = $imei; csc = $csc; disk = $disk; com = $com; at = (Get-Date).ToString('s') }
+}
+
+function Poll {
+  $ids = @(); if ($Tool) { $ids = @(Get-Udids) }
+  if ($ids.Count -eq 0) {
+    $a = Get-Android
+    if ($a) {
+      if ($script:Cur.udid -ne $a.udid) { Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Android branché : ' + $a.brand + ' ' + $a.name + ' ' + $a.model + '  SN ' + $a.sn + '  IMEI ' + $(if ($a.imei) { $a.imei } else { 'non lu (*#06# ou la boîte)' })) -ForegroundColor Green }
+      $script:Cur = $a; return
+    }
+    if (-not $Tool) { $script:Cur = [ordered]@{ state = 'outil'; message = 'go-ios ou libimobiledevice introuvable' }; return }
+    if ($script:Cur.udid) { Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Appareil debranche.') }
+    $script:Cur = [ordered]@{ state = 'aucun'; tool = $Tool }; $script:Paired = @{}; return
+  }
+  $u = $ids[0]; $same = ($script:Cur.udid -eq $u)
+  if ($same -and $script:Cur.state -eq 'pret') { return }
+  if ($same -and ((Get-Date) - $script:LastRead).TotalSeconds -lt 3) { return }
+  if (-not $same) { Write-Host ((Get-Date).ToString('HH:mm:ss') + "  Appareil branche : $u") }
+  $script:LastRead = Get-Date
+  $prev = $script:Cur.state
+  $script:Cur = Read-Device $u
+  $c = $script:Cur
+  if ($c.state -ne $prev -or -not $same) {
+    switch ($c.state) {
+      'pret' { Write-Host ("           " + $c.productType + '  IMEI ' + $c.imei + '  SN ' + $c.sn + '  ' + $c.regionInfo + '  Localiser : ' + $c.fmip + '  ' + $c.fmAccount) -ForegroundColor Green }
+      'confiance' { Write-Host '           Deverrouille l''appareil et appuie sur « Faire confiance ».' -ForegroundColor Yellow }
+      'partiel' { Write-Host ('           ' + $c.productType + '  SN ' + $c.sn + '  (appuie sur « Faire confiance » pour l''IMEI)') -ForegroundColor Yellow }
+      'erreur' { Write-Host ('           Lecture impossible : ' + $c.message) -ForegroundColor Red }
+    }
+  }
+}
+
+# active l'iPhone branché auprès d'Apple (il faut Internet sur ce PC). Apple refuse si l'iPhone est bloqué par un compte iCloud.
+function Activate-Device {
+  $c = $script:Cur
+  if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
+  if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'L''activation a besoin de go-ios.' } }
+  Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Activation de ' + $c.productType + ' ...') -ForegroundColor Cyan
+  $r = Run $GoIos "activate --udid=$($c.udid)" 90000
+  $script:Raw = [ordered]@{ activate = $r }
+  $txt = ($r.out + ' ' + $r.err)
+  $script:Cur.state = 'lecture'   # relit l'iPhone pour voir son nouvel état
+  $state = $null
+  $r2 = Run $GoIos "info --udid=$($c.udid)" 15000; $state = Find-Val (Parse-Json $r2.out) 'ActivationState'
+  if ($state -eq 'Activated') { Write-Host '           Activé.' -ForegroundColor Green; return [ordered]@{ ok = $true; message = 'iPhone activé.' } }
+  $m = ($txt.Trim() -replace '\s+', ' '); if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+  Write-Host ('           Activation refusée : ' + $m) -ForegroundColor Red
+  $why = 'Activation refusée par Apple'
+  if ($txt -match '(?i)lock|iCloud|FMiP|Apple ID|owner') { $why = 'Activation refusée : iPhone bloqué par un compte iCloud (Localiser)' }
+  elseif ($txt -match '(?i)network|internet|dial|timeout|connect') { $why = 'Activation impossible : pas de connexion à Apple depuis ce PC' }
+  elseif ($txt -match '(?i)sim') { $why = 'Activation refusée : l''iPhone demande une carte SIM' }
+  return [ordered]@{ ok = $false; message = $why; detail = $m; state = $state }
+}
+
+# certificat de « supervision » propre à ce PC (créé une fois dans le dossier « supervision ») : il permet d'installer le Wi-Fi
+# sur l'iPhone sans rien toucher sur l'écran, comme 3uTools. Le formatage de l'iPhone l'efface.
+$SupDir = Join-Path $Dir 'supervision'
+$SupDer = Join-Path $SupDir 'supervision.der'; $SupP12 = Join-Path $SupDir 'supervision.p12'; $SupPwd = 'djtech'
+function Ensure-Supervision {
+  if ((Test-Path -LiteralPath $SupDer) -and (Test-Path -LiteralPath $SupP12)) { return $true }
+  try {
+    New-Item -ItemType Directory -Force -Path $SupDir | Out-Null
+    $cert = New-SelfSignedCertificate -Subject 'CN=DJTECH colis retour' -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable -KeyAlgorithm RSA -KeyLength 2048 -NotAfter (Get-Date).AddYears(20)
+    $sec = ConvertTo-SecureString $SupPwd -AsPlainText -Force
+    try { Export-PfxCertificate -Cert $cert -FilePath $SupP12 -Password $sec -CryptoAlgorithmOption TripleDES_SHA1 -ErrorAction Stop | Out-Null } catch { Export-PfxCertificate -Cert $cert -FilePath $SupP12 -Password $sec | Out-Null }
+    Export-Certificate -Cert $cert -FilePath $SupDer -Type CERT | Out-Null
+    Write-Host '  Certificat de supervision créé (dossier « supervision »).' -ForegroundColor DarkGray
+    return $true
+  } catch { Write-Host "  Certificat de supervision impossible à créer : $_" -ForegroundColor Red; return $false }
+}
+
+# Wi-Fi utilisé par ce PC : son nom (netsh wlan show interfaces) et son mot de passe enregistré dans Windows
+function Get-PcWifi {
+  $netsh = Join-Path $env:SystemRoot 'System32\netsh.exe'
+  $oem = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
+  $ssid = $null
+  foreach ($l in ((Run $netsh 'wlan show interfaces' 8000 $oem).out -split "`r?`n")) { if (-not $ssid -and $l -match '^\s*SSID\s*:\s*(.+?)\s*$') { $ssid = $Matches[1] } }
+  if (-not $ssid) { return $null }
+  $pwd = $null
+  foreach ($l in ((Run $netsh "wlan show profile name=`"$ssid`" key=clear" 8000 $oem).out -split "`r?`n")) { if (-not $pwd -and $l -match '(?i)(Key Content|Contenu de la cl\S*)\s*:\s*(.+?)\s*$') { $pwd = $Matches[2] } }
+  return [ordered]@{ ssid = $ssid; pwd = $pwd }
+}
+
+function Xml-Esc([string]$t) { return $t.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;') }
+function Wifi-Profile([string]$ssid, [string]$pwd) {
+  $g1 = [guid]::NewGuid().ToString().ToUpper(); $g2 = [guid]::NewGuid().ToString().ToUpper()
+  $enc = 'Any'; $pw = "<key>Password</key><string>$(Xml-Esc $pwd)</string>"; if (-not $pwd) { $enc = 'None'; $pw = '' }
+  return @"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>PayloadContent</key><array><dict>
+<key>AutoJoin</key><true/><key>EncryptionType</key><string>$enc</string><key>HIDDEN_NETWORK</key><false/>$pw
+<key>SSID_STR</key><string>$(Xml-Esc $ssid)</string>
+<key>PayloadDisplayName</key><string>Wi-Fi</string><key>PayloadIdentifier</key><string>com.djtech.colis.wifi.$g1</string>
+<key>PayloadType</key><string>com.apple.wifi.managed</string><key>PayloadUUID</key><string>$g1</string><key>PayloadVersion</key><integer>1</integer>
+</dict></array>
+<key>PayloadDisplayName</key><string>Wi-Fi DJTECH</string><key>PayloadIdentifier</key><string>com.djtech.colis.wifi</string>
+<key>PayloadRemovalDisallowed</key><false/><key>PayloadType</key><string>Configuration</string>
+<key>PayloadUUID</key><string>$g2</string><key>PayloadVersion</key><integer>1</integer>
+</dict></plist>
+"@
+}
+
+# passer les écrans de démarrage (comme 3uTools) : l'iPhone doit être sur l'écran « Bonjour » ; il sera effacé après les tests
+function Prepare-Device {
+  $c = $script:Cur
+  if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
+  if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'Il faut go-ios pour ça.' } }
+  Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Configuration initiale de ' + $c.productType + ' ...') -ForegroundColor Cyan
+  $raw = [ordered]@{}
+  if ($c.activation -ne 'Activated') { $raw.activate = Run $GoIos "activate --udid=$($c.udid)" 90000 }
+  $wifi = $null; try { if ($script:Body) { $wifi = $script:Body | ConvertFrom-Json } } catch {}
+  if (-not $wifi -or -not $wifi.ssid) { $pw = Get-PcWifi; if ($pw -and $pw.pwd) { $wifi = [pscustomobject]$pw } }   # rien de réglé dans la page : le Wi-Fi du PC
+  $sup = Ensure-Supervision
+  $a = "prepare --skip-all --locale=fr_FR --lang=fr --udid=$($c.udid)"
+  if ($sup) { $a += " --certfile=`"$SupDer`" --orgname=DJTECH" }
+  $r = Run $GoIos $a 120000
+  $raw.prepare = $r; $script:Raw = $raw
+  # Wi-Fi : profil installé sans toucher l'iPhone (il peut redémarrer après la configuration : on réessaie pendant 1 min)
+  $wifiMsg = ''
+  if ($wifi -and $wifi.ssid -and $sup -and $r.code -eq 0) {
+    $pf = Join-Path $env:TEMP 'colis-retour-wifi.mobileconfig'
+    [System.IO.File]::WriteAllText($pf, (Wifi-Profile ([string]$wifi.ssid) ([string]$wifi.pwd)), (New-Object System.Text.UTF8Encoding $false))
+    for ($i = 0; $i -lt 6; $i++) {
+      $rw = Run $GoIos "profile add `"$pf`" --p12file=`"$SupP12`" --password=$SupPwd --udid=$($c.udid)" 60000
+      $raw.wifi = $rw
+      if ($rw.code -eq 0 -and ($rw.out + $rw.err) -notmatch '(?i)"level":"(error|fatal)"') { $wifiMsg = ' Wi-Fi « ' + $wifi.ssid + ' » installé.'; break }
+      Start-Sleep -Seconds 10
+    }
+    Remove-Item -LiteralPath $pf -ErrorAction SilentlyContinue
+    if (-not $wifiMsg) { $wifiMsg = ' Le Wi-Fi n''a pas pu être installé : connecte-le à la main.' }
+  } elseif ($wifi -and $wifi.ssid -and -not $sup) { $wifiMsg = ' Wi-Fi non installé (certificat de supervision impossible à créer).' }
+  $txt = ($r.out + ' ' + $r.err); $m = ($txt.Trim() -replace '\s+', ' '); if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+  $script:Cur.state = 'lecture'
+  if ($r.code -eq 0 -and $txt -notmatch '(?i)"level":"(error|fatal)"|failed|error:') {
+    Write-Host '           Écrans de démarrage passés.' -ForegroundColor Green
+    Write-Host ('          ' + $wifiMsg) -ForegroundColor Green
+    return [ordered]@{ ok = $true; message = 'Configuration initiale faite : l''iPhone arrive sur l''écran d''accueil (il peut redémarrer).' + $wifiMsg }
+  }
+  Write-Host ('           Échec : ' + $m) -ForegroundColor Red
+  $why = 'La configuration automatique n''a pas marché'
+  if ($txt -match '(?i)lock|iCloud|activation') { $why = 'Impossible : l''iPhone n''a pas pu être activé (bloqué par iCloud ?)' }
+  elseif ($txt -match '(?i)setup|already|cloud\s*config') { $why = 'Impossible : l''iPhone n''est plus sur l''écran « Bonjour » (il faut qu''il soit remis à zéro)' }
+  return [ordered]@{ ok = $false; message = $why; detail = $m }
+}
+
+# ================= Tests appareils : diagnostic USB (/diag) et page de tests sur le téléphone (/test-mobile) =================
+$script:RawDiag = [ordered]@{}
+function Num($v) { if ($null -eq $v) { return $null }; $s = ([string]$v) -replace ',', '.'; $d = 0.0; if ([double]::TryParse($s, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return $d }; return $null }
+
+function Diag-Device {
+  $c = $script:Cur; $raw = [ordered]@{}
+  $out = [ordered]@{ ok = $false; kind = $null; udid = $c.udid; imei = $c.imei; imei2 = $c.imei2; sn = $c.sn; model = $null
+    battery = [ordered]@{ health = $null; cycles = $null; level = $null; temp = $null; charging = $null; state = $null }
+    panics = [ordered]@{ count = $null; last = $null }; fmip = $c.fmip; fmAccount = $c.fmAccount; activation = $c.activation
+    mdm = $null; supervised = $null; profiles = @(); simlock = $null; parts = $null; notes = @() }
+  try {
+    if ($c.state -eq 'pret' -and $Tool -eq 'go-ios') {
+      $out.kind = 'apple'; $out.model = $c.productType; $u = $c.udid
+      # batterie : cycles, capacité réelle / d'origine, température
+      try {
+        $r = Run $GoIos "batteryregistry --udid=$u" 20000; $raw.batteryregistry = $r; $j = Parse-Json $r.out
+        $cy = Num (Find-Val $j 'CycleCount'); $dc = Num (Find-Val $j 'DesignCapacity')
+        $fc = Num (Find-Val $j 'NominalChargeCapacity'); if (-not $fc) { $fc = Num (Find-Val $j 'AppleRawMaxCapacity') }
+        $t = Num (Find-Val $j 'Temperature'); $lv = Num (Find-Val $j 'CurrentCapacity'); $mx = Num (Find-Val $j 'MaxCapacity')
+        $out.battery.cycles = $cy
+        if ($dc -and $fc) { $out.battery.health = [math]::Round(100 * $fc / $dc) }
+        if ($t) { $out.battery.temp = [math]::Round($t / 100, 1) }
+        if ($lv -and $mx -and $mx -le 100) { $out.battery.level = $lv }
+        $ch = Find-Val $j 'IsCharging'; if ($null -ne $ch) { $out.battery.charging = To-Bool $ch }
+      } catch { $out.notes += 'batterie illisible' }
+      try {
+        $r = Run $GoIos "batterycheck --udid=$u" 15000; $raw.batterycheck = $r; $j = Parse-Json $r.out
+        $lv = Num (Find-Val $j 'BatteryCurrentCapacity'); if ($null -ne $lv) { $out.battery.level = $lv }
+        $ch = Find-Val $j 'BatteryIsCharging'; if ($null -ne $ch) { $out.battery.charging = To-Bool $ch }
+      } catch {}
+      # crashs carte mère : journaux « panic-full »
+      try {
+        $r = Run $GoIos "crash ls --udid=$u" 30000; $raw.crash = [ordered]@{ code = $r.code; err = $r.err; out = $(if ($r.out.Length -gt 4000) { $r.out.Substring(0, 4000) } else { $r.out }) }
+        if ($r.code -eq 0 -or $r.out) {
+          $names = @([regex]::Matches($r.out, 'panic-full[^"\s,\]]*') | ForEach-Object { $_.Value } | Select-Object -Unique)
+          $out.panics.count = $names.Count
+          $dates = @($names | ForEach-Object { if ($_ -match '(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2})') { "$($Matches[1]) $($Matches[2]):$($Matches[3])" } } | Sort-Object)
+          if ($dates.Count) { $out.panics.last = $dates[-1] }
+        }
+      } catch { $out.notes += 'journaux de crash illisibles' }
+      # profils, MDM, supervision
+      try {
+        $r = Run $GoIos "profile list --udid=$u" 15000; $raw.profiles = $r
+        $txt = $r.out
+        $out.profiles = @([regex]::Matches($txt, '"PayloadDisplayName"\s*:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+        if ($r.code -eq 0) { $out.mdm = [bool]($txt -match '(?i)com\.apple\.mdm|"MDM"') }
+        if ($txt -match '"IsSupervised"\s*:\s*(true|false)') { $out.supervised = ($Matches[1] -eq 'true') }
+      } catch {}
+      try {
+        $r = Run $GoIos "lockdown get --domain=com.apple.mobile.chaperone --udid=$u" 8000; $raw.chaperone = $r
+        if ($null -eq $out.supervised) { $s = Find-Val (Parse-Json $r.out) 'DeviceIsChaperoned'; if ($null -ne $s) { $out.supervised = To-Bool $s } }
+      } catch {}
+      # simlock : l'iPhone ne le donne pas clairement par USB, laissé vide si rien n'est lisible
+      try {
+        $r = Run $GoIos "lockdown get --domain=com.apple.mobile.iTunes --udid=$u" 8000; $raw.itunes = [ordered]@{ code = $r.code; out = $(if ($r.out.Length -gt 3000) { $r.out.Substring(0, 3000) } else { $r.out }) }
+      } catch {}
+      $out.ok = $true
+    }
+    elseif ($c.state -eq 'android') {
+      $out.kind = 'android'; $out.model = $c.model; $out.notes += 'Samsung : modèle, région, IMEI et SN lus par le port modem.'
+      $adb = Find-Exe 'adb.exe'
+      if ($adb) {
+        $dv = Run $adb 'devices' 10000; $raw.adbDevices = $dv
+        $ser = $null; foreach ($l in ($dv.out -split "`r?`n")) { if ($l -match '^(\S+)\s+device$') { if (-not $ser -or $Matches[1] -eq $c.sn) { $ser = $Matches[1] } } }
+        if ($ser) {
+          $b = Run $adb "-s $ser shell dumpsys battery" 15000; $raw.adbBattery = $b
+          if ($b.out -match '(?m)^\s*level:\s*(\d+)') { $out.battery.level = [int]$Matches[1] }
+          if ($b.out -match '(?m)^\s*temperature:\s*(\d+)') { $out.battery.temp = [int]$Matches[1] / 10 }
+          if ($b.out -match '(?m)^\s*health:\s*(\d+)') { $out.battery.state = @{ '1' = 'inconnu'; '2' = 'bon'; '3' = 'surchauffe'; '4' = 'morte'; '5' = 'surtension'; '6' = 'défaut'; '7' = 'froid' }[$Matches[1]] }
+          if ($b.out -match '(?m)^\s*(AC|USB|Wireless) powered:\s*true') { $out.battery.charging = $true }
+          # Samsung : santé et cycles directement dans dumpsys battery (les fichiers /sys sont souvent bloqués par SELinux)
+          if ($b.out -match '(?im)mSavedBatteryAsoc\D{0,4}(\d{1,3})') { $h = [int]$Matches[1]; if ($h -gt 0 -and $h -le 100) { $out.battery.health = $h } }
+          if ($b.out -match '(?im)mSavedBatteryUsage\D{0,4}(\d+)') { $out.battery.cycles = [math]::Round([int]$Matches[1] / 100) }
+          if ($null -eq $out.battery.cycles) { $cy = Run $adb "-s $ser shell cat /sys/class/power_supply/battery/battery_cycle" 8000; $raw.adbCycles = $cy; if ($cy.out -match '^\s*(\d+)\s*$') { $out.battery.cycles = [int]$Matches[1] } }
+          if ($null -eq $out.battery.health) { $fa = Run $adb "-s $ser shell cat /sys/class/power_supply/battery/fg_asoc" 8000; $raw.adbFgAsoc = $fa; if ($fa.out -match '^\s*(\d{2,3})\s*$' -and [int]$Matches[1] -le 100) { $out.battery.health = [int]$Matches[1] } }
+        } else { $out.notes += 'ADB : téléphone non autorisé (débogage USB désactivé ou non accepté).' }
+      } else { $out.notes += 'ADB absent : la batterie Android ne peut pas être lue.' }
+      $out.ok = $true
+    }
+    else { $out.notes += 'Aucun appareil prêt branché.' }
+  } catch { $out.notes += "Erreur : $_" }
+  $script:RawDiag = $raw
+  return $out
+}
+
+# ---------- page de tests ouverte sur le téléphone (Wi-Fi du même réseau) : écran, tactile, son, vibreur ----------
+$MobilePort = 41991
+$script:MobileToken = ([guid]::NewGuid().ToString('N')).Substring(0, 12)
+$script:Mobile = [ordered]@{ at = 0; code = $null; defects = @(); note = '' }
+function Lan-Ip {
+  try { $cfg = Get-NetIPConfiguration -ErrorAction Stop | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1; $ip = @($cfg.IPv4Address)[0].IPAddress; if ($ip) { return [string]$ip } } catch {}
+  try { return [string](([System.Net.Dns]::GetHostAddresses([System.Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') } | Select-Object -First 1)) } catch { return $null }
+}
+$MobileHtml = @'
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Test téléphone</title>
+<style>body{margin:0;font:17px system-ui,sans-serif;background:#f4f5f7;color:#16181d}main{padding:14px}h1{font-size:20px;margin:4px 0 10px}.t{background:#fff;border:1px solid #d0d5dd;border-radius:12px;padding:12px;margin:10px 0}
+.t b{display:block;margin-bottom:6px}.r{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}button{font:600 16px system-ui;padding:11px 14px;border-radius:10px;border:1px solid #d0d5dd;background:#fff}
+button.go{background:#1f5eff;color:#fff;border-color:#1f5eff}button.ok.on{background:#12805c;color:#fff}button.hs.on{background:#c4321c;color:#fff}.m{color:#667085;font-size:14px}
+#full{position:fixed;inset:0;display:none;z-index:9}#full p{position:absolute;bottom:10px;width:100%;text-align:center;font-size:13px;color:#888;mix-blend-mode:difference}
+#grid{position:fixed;inset:0;display:none;z-index:9;background:#fff;touch-action:none}#grid div{position:absolute;border:1px solid #ddd;box-sizing:border-box}#grid div.on{background:#12805c}</style></head><body><main>
+<h1>Test de <span id="code"></span></h1><div class="m">Fais chaque test, puis « OK » ou « HS ». À la fin : « Envoyer au PC ».</div>
+<div class="t"><b>Écran (couleurs)</b><span class="m">Touche l'écran pour passer blanc → noir → rouge → vert → bleu. Cherche taches, pixels morts, écran marqué (burn-in).</span><div class="r"><button class="go" onclick="colors()">Lancer</button></div><div class="r" data-k="屏幕有斑/坏点" data-n="Tache / pixel"></div><div class="r" data-k="烧屏" data-n="Burn-in"></div></div>
+<div class="t"><b>Tactile</b><span class="m">Passe le doigt sur toutes les cases : elles deviennent vertes.</span><div class="r"><button class="go" onclick="grid()">Lancer</button></div><div class="r" data-k="触摸失灵" data-n="Tactile"></div></div>
+<div class="t"><b>Haut-parleur</b><div class="r"><button class="go" onclick="tone()">Jouer un son</button></div><div class="r" data-k="扬声器坏" data-n="Haut-parleur"></div></div>
+<div class="t"><b>Vibreur</b><span class="m">Sur iPhone, ce bouton ne fait rien : active un son avec vibration dans les Réglages pour vérifier.</span><div class="r"><button class="go" onclick="navigator.vibrate&&navigator.vibrate([400,200,400])">Vibrer</button></div><div class="r" data-k="震动坏" data-n="Vibreur"></div></div>
+<div class="t"><b>Caméras, micro, Face ID</b><span class="m" id="camHelp">Ouvre l'appli Appareil photo (avant et arrière), enregistre un mémo vocal et réécoute-le.</span><div class="r" id="camBtns" style="display:none"><button class="go" onclick="cam('environment')">Caméra arrière</button><button class="go" onclick="cam('user')">Caméra avant</button><button class="go" onclick="mic()">Micro (3 s)</button></div><video id="vid" playsinline muted style="display:none;width:100%;margin-top:8px;border-radius:8px;background:#000"></video><div class="r" data-k="后摄问题" data-n="Caméra arrière"></div><div class="r" data-k="前摄问题" data-n="Caméra avant"></div><div class="r" data-k="麦克风坏" data-n="Micro"></div><div class="r" data-k="面容失效" data-n="Face ID / empreinte"></div></div>
+<div class="t"><b>Note</b><input id="note" style="width:100%;font:inherit;padding:9px;border:1px solid #d0d5dd;border-radius:8px" placeholder="optionnel"></div>
+<div class="r"><button class="go" style="width:100%;padding:15px" onclick="send()">Envoyer au PC</button></div><p id="st" class="m"></p></main>
+<div id="full"><p>touche pour la couleur suivante</p></div><div id="grid"></div>
+<script>
+const q=new URLSearchParams(location.search),HS=new Set();document.getElementById('code').textContent=q.get('c')||'?';
+document.querySelectorAll('[data-k]').forEach(r=>{r.innerHTML='<span style="align-self:center;min-width:120px">'+r.dataset.n+'</span><button class="ok">OK</button><button class="hs">HS</button>';
+ r.onclick=e=>{const b=e.target.closest('button');if(!b)return;r.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');if(b.classList.contains('hs'))HS.add(r.dataset.k);else HS.delete(r.dataset.k);};});
+function colors(){const f=document.getElementById('full'),c=['#fff','#000','#f00','#0f0','#00f'];let i=0;f.style.background=c[0];f.style.display='block';f.onclick=()=>{i++;if(i>=c.length){f.style.display='none';return;}f.style.background=c[i];};}
+function grid(){const g=document.getElementById('grid'),W=innerWidth,H=innerHeight,cw=W/6,ch=H/12;g.innerHTML='';for(let y=0;y<12;y++)for(let x=0;x<6;x++){const d=document.createElement('div');d.style.cssText=`left:${x*cw}px;top:${y*ch}px;width:${cw}px;height:${ch}px`;g.appendChild(d);}
+ g.style.display='block';let n=0;const hit=(X,Y)=>{const el=document.elementFromPoint(X,Y);if(el&&el.parentNode===g&&!el.classList.contains('on')){el.classList.add('on');if(++n>=72)setTimeout(()=>g.style.display='none',300);}};
+ g.ontouchmove=e=>{e.preventDefault();for(const t of e.touches)hit(t.clientX,t.clientY);};g.ontouchstart=g.ontouchmove;g.onmousemove=e=>e.buttons&&hit(e.clientX,e.clientY);g.ondblclick=()=>g.style.display='none';}
+if(window.isSecureContext&&navigator.mediaDevices){document.getElementById('camBtns').style.display='flex';document.getElementById('camHelp').textContent='Teste ici les caméras et le micro (Face ID : dans les Réglages du téléphone).';}
+let ST=null;function stop(){if(ST){ST.getTracks().forEach(t=>t.stop());ST=null;}}
+async function cam(f){stop();const v=document.getElementById('vid');try{ST=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:f}}});}catch(e){try{ST=await navigator.mediaDevices.getUserMedia({video:{facingMode:f}});}catch(e2){alert('Caméra inaccessible');return;}}v.srcObject=ST;v.style.display='block';v.play();}
+async function mic(){stop();try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),r=new MediaRecorder(s),ch=[];r.ondataavailable=e=>ch.push(e.data);r.onstop=()=>{s.getTracks().forEach(t=>t.stop());new Audio(URL.createObjectURL(new Blob(ch))).play();};r.start();setTimeout(()=>r.stop(),3000);}catch(e){alert('Micro inaccessible');}}
+function tone(){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),gg=a.createGain();o.frequency.value=660;gg.gain.value=.3;o.connect(gg).connect(a.destination);o.start();setTimeout(()=>{o.frequency.value=880},500);setTimeout(()=>o.stop(),1200);}catch(e){}}
+async function send(){const s=document.getElementById('st');try{const r=await fetch('/mobile-result?t='+encodeURIComponent(q.get('t')||''),{method:'POST',body:JSON.stringify({code:q.get('c'),defects:[...HS],note:document.getElementById('note').value})});s.textContent=r.ok?'Envoyé au PC ✓':'Refusé par le PC';}catch(e){s.textContent='Le PC ne répond pas';}}
+</script></body></html>
+'@
+
+function Serve-Mobile($client) {
+  try {
+    $client.ReceiveTimeout = 3000
+    $buf = New-Object byte[] 16384; $st = $client.GetStream(); $ms = New-Object System.IO.MemoryStream
+    $n = $st.Read($buf, 0, $buf.Length); if ($n -gt 0) { $ms.Write($buf, 0, $n) }
+    $req = [System.Text.Encoding]::ASCII.GetString($ms.ToArray()); $he = $req.IndexOf("`r`n`r`n"); $body = ''
+    if ($he -ge 0 -and $req -match '(?i)Content-Length:\s*(\d+)') {
+      $len = [int]$Matches[1]; while ($ms.Length - ($he + 4) -lt $len) { $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $ms.Write($buf, 0, $n) }
+      $all = $ms.ToArray(); if ($all.Length -gt $he + 4) { $body = [System.Text.Encoding]::UTF8.GetString($all, $he + 4, $all.Length - $he - 4) }
+    }
+    $parts = (($req -split "`r`n")[0]) -split ' '; $path = '/'; if ($parts.Count -gt 1) { $path = $parts[1] }
+    $tok = ''; if ($path -match '[?&]t=([A-Za-z0-9]+)') { $tok = $Matches[1] }
+    if ($tok -ne $script:MobileToken) { Send-Raw $client '403 Forbidden' 'text/plain; charset=utf-8' 'Lien expiré : rescanne le QR sur le PC.'; return }
+    if ($parts[0] -eq 'GET' -and $path -like '/test-mobile*') { Send-Raw $client '200 OK' 'text/html; charset=utf-8' $MobileHtml; return }
+    if ($parts[0] -eq 'POST' -and $path -like '/mobile-result*') {
+      $j = $null; try { $j = $body | ConvertFrom-Json } catch {}
+      if ($j) { $script:Mobile = [ordered]@{ at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); code = [string]$j.code; defects = @($j.defects | ForEach-Object { [string]$_ }); note = [string]$j.note }; Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Tests du téléphone reçus pour ' + $j.code) -ForegroundColor Green }
+      Send-Raw $client '200 OK' 'application/json' '{"ok":true}'; return
+    }
+    Send-Raw $client '404 Not Found' 'text/plain' ''
+  } catch {} finally { try { $client.Close() } catch {} }
+}
+function Send-Raw($client, [string]$status, [string]$type, [string]$body) {
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+  $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($bytes.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  $hb = [System.Text.Encoding]::ASCII.GetBytes($head); $s = $client.GetStream(); $s.Write($hb, 0, $hb.Length); if ($bytes.Length) { $s.Write($bytes, 0, $bytes.Length) }; $s.Flush()
+}
+
+function To-Json($o) { return (ConvertTo-Json $o -Depth 6 -Compress) }
+
+function Send($client, [int]$code, [string]$body) {
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+  $status = '200 OK'; if ($code -eq 204) { $status = '204 No Content' }
+  $head = "HTTP/1.1 $status`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nAccess-Control-Allow-Origin: *`r`nAccess-Control-Allow-Methods: GET, OPTIONS`r`nAccess-Control-Allow-Headers: *`r`nAccess-Control-Allow-Private-Network: true`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  $hb = [System.Text.Encoding]::ASCII.GetBytes($head)
+  $s = $client.GetStream(); $s.Write($hb, 0, $hb.Length); if ($bytes.Length) { $s.Write($bytes, 0, $bytes.Length) }; $s.Flush()
+}
+
+function Serve($client) {
+  try {
+    $client.ReceiveTimeout = 2000
+    $buf = New-Object byte[] 8192; $st = $client.GetStream(); $ms = New-Object System.IO.MemoryStream
+    $n = $st.Read($buf, 0, $buf.Length); if ($n -gt 0) { $ms.Write($buf, 0, $n) }
+    $req = [System.Text.Encoding]::ASCII.GetString($ms.ToArray())
+    # corps de la demande (réglages Wi-Fi envoyés par la page)
+    $script:Body = ''
+    $he = $req.IndexOf("`r`n`r`n")
+    if ($he -ge 0 -and $req -match '(?i)Content-Length:\s*(\d+)') {
+      $len = [int]$Matches[1]
+      while ($ms.Length - ($he + 4) -lt $len) { $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $ms.Write($buf, 0, $n) }
+      $all = $ms.ToArray(); if ($all.Length -gt $he + 4) { $script:Body = [System.Text.Encoding]::UTF8.GetString($all, $he + 4, $all.Length - $he - 4) }
+    }
+    $parts = (($req -split "`r`n")[0]) -split ' '
+    $path = '/'; if ($parts.Count -gt 1) { $path = $parts[1] }
+    # seulement la page ouverte sur ce PC (origine « null ») ou une adresse tapée à la main : jamais un site Internet
+    $origin = ''; if ($req -match '(?im)^Origin:\s*(.+)$') { $origin = $Matches[1].Trim() }
+    if ($origin -and $origin -ne 'null') { Send $client 200 '{"refuse":true}'; return }
+    if ($parts[0] -eq 'OPTIONS') { Send $client 204 '' }
+    elseif ($path -like '/etat*') { Send $client 200 (To-Json $script:Cur) }
+    elseif ($path -match '^/brut(\?|$)') { Send $client 200 (To-Json $script:Raw) }
+    elseif ($path -like '/activer*') {
+      # activer l'iPhone branché (comme 3uTools) : seulement depuis la page ouverte sur ce PC (origine « null »), jamais depuis un site
+      $origin = ''; if ($req -match '(?im)^Origin:\s*(.+)$') { $origin = $Matches[1].Trim() }
+      if ($origin -and $origin -ne 'null') { Send $client 200 (To-Json ([ordered]@{ ok = $false; message = 'refusé' })); return }
+      if ($path -like '*config*') { Send $client 200 (To-Json (Prepare-Device)) } else { Send $client 200 (To-Json (Activate-Device)) }
+    }
+    elseif ($path -like '/brut-diag*') { Send $client 200 (To-Json $script:RawDiag) }
+    elseif ($path -like '/diag*') { Send $client 200 (To-Json (Diag-Device)) }
+    elseif ($path -like '/mobile-url*') {
+      $c = ''; if ($path -match '[?&]c=([^&]+)') { $c = [uri]::UnescapeDataString($Matches[1]) }
+      $tail = "/test-mobile?t=$($script:MobileToken)&c=$([uri]::EscapeDataString($c))"
+      # Android branché avec ADB : la page s'ouvre toute seule sur le téléphone, par le câble (caméra et micro marchent)
+      if ($script:MobileOn -and $script:Cur.state -eq 'android') {
+        $adb = Find-Exe 'adb.exe'
+        if ($adb) {
+          $ser = $null; foreach ($l in ((Run $adb 'devices' 8000).out -split "`r?`n")) { if ($l -match '^(\S+)\s+device$') { if (-not $ser -or $Matches[1] -eq $script:Cur.sn) { $ser = $Matches[1] } } }
+          if ($ser) {
+            $rv = Run $adb "-s $ser reverse tcp:$MobilePort tcp:$MobilePort" 8000
+            if ($rv.code -eq 0) {
+              $lu = "http://127.0.0.1:$MobilePort$tail"
+              Run $adb "-s $ser shell am start -a android.intent.action.VIEW -d `"$lu`"" 8000 | Out-Null
+              Send $client 200 (To-Json ([ordered]@{ url = $lu; opened = $true })); return
+            }
+          }
+        }
+      }
+      $ip = Lan-Ip
+      if (-not $script:MobileOn -or -not $ip) { Send $client 200 (To-Json ([ordered]@{ url = $null; message = 'Page mobile indisponible (réseau ou pare-feu).' })) }
+      else { Send $client 200 (To-Json ([ordered]@{ url = "http://${ip}:$MobilePort$tail" })) }
+    }
+    elseif ($path -like '/mobile-result*') { Send $client 200 (To-Json $script:Mobile) }
+    elseif ($path -like '/wifi-qr*') { $w = Get-PcWifi; Send $client 200 (To-Json ([ordered]@{ ssid = $(if ($w) { $w.ssid } else { $null }); pwd = $(if ($w) { $w.pwd } else { $null }) })) }   # pour le QR Android, page de ce PC seulement
+    elseif ($path -like '/wifi*') { $w = Get-PcWifi; Send $client 200 (To-Json ([ordered]@{ ssid = $(if ($w) { $w.ssid } else { $null }); motDePasse = [bool]($w -and $w.pwd) })) }
+    elseif ($path -like '/relire*') { $script:Cur.state = 'lecture'; $script:Paired = @{}; Send $client 200 (To-Json $script:Cur) }
+    else { Send $client 200 (To-Json ([ordered]@{ lecteur = 'colis retour'; tool = $Tool })) }
+  } catch {} finally { try { $client.Close() } catch {} }
+}
+
+Write-Host ''
+Write-Host '  Lecteur iPhone pour « Enregistrement colis retour »' -ForegroundColor Cyan
+Write-Host '  Laisse cette fenetre ouverte (tu peux la reduire). Branche l''iPhone, la page remplit l''IMEI toute seule.'
+Write-Host ''
+if (-not $Tool) {
+  $script:Cur = [ordered]@{ state = 'outil'; message = 'go-ios ou libimobiledevice introuvable' }
+  Write-Host '  Programme de lecture introuvable.' -ForegroundColor Red
+  Write-Host '  Mets le dossier « go-ios » (avec ios.exe) a cote de ce fichier :'
+  Write-Host "  $Dir"
+} else {
+  Write-Host "  Programme utilise : $Tool" -ForegroundColor DarkGray
+}
+$svc = Get-Service -Name 'Apple Mobile Device Service' -ErrorAction SilentlyContinue
+if (-not $svc) { Write-Host '  Service Apple introuvable : installe 3uTools ou iTunes (il installe le service).' -ForegroundColor Yellow }
+elseif ($svc.Status -ne 'Running') { Write-Host '  Le service Apple Mobile Device ne tourne pas : ouvre 3uTools une fois ou redemarre le PC.' -ForegroundColor Yellow }
+
+$listener = New-Object System.Net.Sockets.TcpListener -ArgumentList ([System.Net.IPAddress]::Loopback), $Port
+try { $listener.Start() } catch { Write-Host "  Le lecteur est deja lance (port $Port occupe). Cette fenetre se ferme." -ForegroundColor Yellow; Start-Sleep -Seconds 5; exit }
+
+# page de tests pour le téléphone, sur le réseau local (Windows peut demander d'autoriser PowerShell dans le pare-feu)
+$script:MobileOn = $false
+try { $mlist = New-Object System.Net.Sockets.TcpListener -ArgumentList ([System.Net.IPAddress]::Any), $MobilePort; $mlist.Start(); $script:MobileOn = $true } catch { Write-Host "  Page de tests mobile indisponible (port $MobilePort) : $_" -ForegroundColor DarkGray }
+
+$next = Get-Date
+while ($true) {
+  while ($listener.Pending()) { Serve ($listener.AcceptTcpClient()) }
+  if ($script:MobileOn) { while ($mlist.Pending()) { Serve-Mobile ($mlist.AcceptTcpClient()) } }
+  if ((Get-Date) -ge $next) { try { Poll } catch { Write-Host ('  ' + $_) -ForegroundColor Red }; $next = (Get-Date).AddMilliseconds(1500) }
+  Start-Sleep -Milliseconds 100
+}
