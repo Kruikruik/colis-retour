@@ -11,7 +11,7 @@ function Find-Exe([string]$name) {
   $p = Join-Path $Dir $name
   if (Test-Path -LiteralPath $p) { return $p }
   foreach ($d in (Get-ChildItem -LiteralPath $Dir -Directory -ErrorAction SilentlyContinue)) {
-    if ($d.Name -notmatch 'ios|imobile|idevice|lecteur|platform-tools|adb') { continue }
+    if ($d.Name -notmatch 'ios|imobile|idevice|lecteur') { continue }
     $hit = Get-ChildItem -LiteralPath $d.FullName -Filter $name -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($hit) { return $hit.FullName }
   }
@@ -455,24 +455,8 @@ function Diag-Device {
       $out.ok = $true
     }
     elseif ($c.state -eq 'android') {
-      $out.kind = 'android'; $out.model = $c.model; $out.notes += 'Samsung : modèle, région, IMEI et SN lus par le port modem.'
-      $adb = Find-Exe 'adb.exe'
-      if ($adb) {
-        $dv = Run $adb 'devices' 10000; $raw.adbDevices = $dv
-        $ser = $null; foreach ($l in ($dv.out -split "`r?`n")) { if ($l -match '^(\S+)\s+device$') { if (-not $ser -or $Matches[1] -eq $c.sn) { $ser = $Matches[1] } } }
-        if ($ser) {
-          $b = Run $adb "-s $ser shell dumpsys battery" 15000; $raw.adbBattery = $b
-          if ($b.out -match '(?m)^\s*level:\s*(\d+)') { $out.battery.level = [int]$Matches[1] }
-          if ($b.out -match '(?m)^\s*temperature:\s*(\d+)') { $out.battery.temp = [int]$Matches[1] / 10 }
-          if ($b.out -match '(?m)^\s*health:\s*(\d+)') { $out.battery.state = @{ '1' = 'inconnu'; '2' = 'bon'; '3' = 'surchauffe'; '4' = 'morte'; '5' = 'surtension'; '6' = 'défaut'; '7' = 'froid' }[$Matches[1]] }
-          if ($b.out -match '(?m)^\s*(AC|USB|Wireless) powered:\s*true') { $out.battery.charging = $true }
-          # Samsung : santé et cycles directement dans dumpsys battery (les fichiers /sys sont souvent bloqués par SELinux)
-          if ($b.out -match '(?im)mSavedBatteryAsoc\D{0,4}(\d{1,3})') { $h = [int]$Matches[1]; if ($h -gt 0 -and $h -le 100) { $out.battery.health = $h } }
-          if ($b.out -match '(?im)mSavedBatteryUsage\D{0,4}(\d+)') { $out.battery.cycles = [math]::Round([int]$Matches[1] / 100) }
-          if ($null -eq $out.battery.cycles) { $cy = Run $adb "-s $ser shell cat /sys/class/power_supply/battery/battery_cycle" 8000; $raw.adbCycles = $cy; if ($cy.out -match '^\s*(\d+)\s*$') { $out.battery.cycles = [int]$Matches[1] } }
-          if ($null -eq $out.battery.health) { $fa = Run $adb "-s $ser shell cat /sys/class/power_supply/battery/fg_asoc" 8000; $raw.adbFgAsoc = $fa; if ($fa.out -match '^\s*(\d{2,3})\s*$' -and [int]$Matches[1] -le 100) { $out.battery.health = [int]$Matches[1] } }
-        } else { $out.notes += 'ADB : téléphone non autorisé (débogage USB désactivé ou non accepté).' }
-      } else { $out.notes += 'ADB absent : la batterie Android ne peut pas être lue.' }
+      $out.kind = 'android'; $out.model = $c.model
+      $out.notes += 'Samsung / Android : modèle, région, IMEI et SN lus par le port modem. Tests matériels à faire à la main (*#0*# sur Samsung).'
       $out.ok = $true
     }
     else { $out.notes += 'Aucun appareil prêt branché.' }
@@ -500,8 +484,8 @@ button.go{background:#1f5eff;color:#fff;border-color:#1f5eff}button.ok.on{backgr
 <div class="t"><b>Écran (couleurs)</b><span class="m">Touche l'écran pour passer blanc → noir → rouge → vert → bleu. Cherche taches, pixels morts, écran marqué (burn-in).</span><div class="r"><button class="go" onclick="colors()">Lancer</button></div><div class="r" data-k="屏幕有斑/坏点" data-n="Tache / pixel"></div><div class="r" data-k="烧屏" data-n="Burn-in"></div></div>
 <div class="t"><b>Tactile</b><span class="m">Passe le doigt sur toutes les cases : elles deviennent vertes.</span><div class="r"><button class="go" onclick="grid()">Lancer</button></div><div class="r" data-k="触摸失灵" data-n="Tactile"></div></div>
 <div class="t"><b>Haut-parleur</b><div class="r"><button class="go" onclick="tone()">Jouer un son</button></div><div class="r" data-k="扬声器坏" data-n="Haut-parleur"></div></div>
-<div class="t"><b>Vibreur</b><span class="m">Sur iPhone, ce bouton ne fait rien : active un son avec vibration dans les Réglages pour vérifier.</span><div class="r"><button class="go" onclick="navigator.vibrate&&navigator.vibrate([400,200,400])">Vibrer</button></div><div class="r" data-k="震动坏" data-n="Vibreur"></div></div>
-<div class="t"><b>Caméras, micro, Face ID</b><span class="m" id="camHelp">Ouvre l'appli Appareil photo (avant et arrière), enregistre un mémo vocal et réécoute-le.</span><div class="r" id="camBtns" style="display:none"><button class="go" onclick="cam('environment')">Caméra arrière</button><button class="go" onclick="cam('user')">Caméra avant</button><button class="go" onclick="mic()">Micro (3 s)</button></div><video id="vid" playsinline muted style="display:none;width:100%;margin-top:8px;border-radius:8px;background:#000"></video><div class="r" data-k="后摄问题" data-n="Caméra arrière"></div><div class="r" data-k="前摄问题" data-n="Caméra avant"></div><div class="r" data-k="麦克风坏" data-n="Micro"></div><div class="r" data-k="面容失效" data-n="Face ID / empreinte"></div></div>
+<div class="t"><b>Vibreur</b><span class="m">Vérifie-le avec le téléphone (bouton silencieux / sonnerie, ou *#0*# sur Samsung).</span><div class="r" data-k="震动坏" data-n="Vibreur"></div></div>
+<div class="t"><b>Caméras, micro, Face ID</b><span class="m">Ouvre l'appli Appareil photo (avant et arrière), enregistre un mémo vocal et réécoute-le, vérifie Face ID / empreinte dans les Réglages.</span><div class="r" data-k="后摄问题" data-n="Caméra arrière"></div><div class="r" data-k="前摄问题" data-n="Caméra avant"></div><div class="r" data-k="麦克风坏" data-n="Micro"></div><div class="r" data-k="面容失效" data-n="Face ID / empreinte"></div></div>
 <div class="t"><b>Note</b><input id="note" style="width:100%;font:inherit;padding:9px;border:1px solid #d0d5dd;border-radius:8px" placeholder="optionnel"></div>
 <div class="r"><button class="go" style="width:100%;padding:15px" onclick="send()">Envoyer au PC</button></div><p id="st" class="m"></p></main>
 <div id="full"><p>touche pour la couleur suivante</p></div><div id="grid"></div>
@@ -513,10 +497,6 @@ function colors(){const f=document.getElementById('full'),c=['#fff','#000','#f00
 function grid(){const g=document.getElementById('grid'),W=innerWidth,H=innerHeight,cw=W/6,ch=H/12;g.innerHTML='';for(let y=0;y<12;y++)for(let x=0;x<6;x++){const d=document.createElement('div');d.style.cssText=`left:${x*cw}px;top:${y*ch}px;width:${cw}px;height:${ch}px`;g.appendChild(d);}
  g.style.display='block';let n=0;const hit=(X,Y)=>{const el=document.elementFromPoint(X,Y);if(el&&el.parentNode===g&&!el.classList.contains('on')){el.classList.add('on');if(++n>=72)setTimeout(()=>g.style.display='none',300);}};
  g.ontouchmove=e=>{e.preventDefault();for(const t of e.touches)hit(t.clientX,t.clientY);};g.ontouchstart=g.ontouchmove;g.onmousemove=e=>e.buttons&&hit(e.clientX,e.clientY);g.ondblclick=()=>g.style.display='none';}
-if(window.isSecureContext&&navigator.mediaDevices){document.getElementById('camBtns').style.display='flex';document.getElementById('camHelp').textContent='Teste ici les caméras et le micro (Face ID : dans les Réglages du téléphone).';}
-let ST=null;function stop(){if(ST){ST.getTracks().forEach(t=>t.stop());ST=null;}}
-async function cam(f){stop();const v=document.getElementById('vid');try{ST=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:f}}});}catch(e){try{ST=await navigator.mediaDevices.getUserMedia({video:{facingMode:f}});}catch(e2){alert('Caméra inaccessible');return;}}v.srcObject=ST;v.style.display='block';v.play();}
-async function mic(){stop();try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),r=new MediaRecorder(s),ch=[];r.ondataavailable=e=>ch.push(e.data);r.onstop=()=>{s.getTracks().forEach(t=>t.stop());new Audio(URL.createObjectURL(new Blob(ch))).play();};r.start();setTimeout(()=>r.stop(),3000);}catch(e){alert('Micro inaccessible');}}
 function tone(){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),gg=a.createGain();o.frequency.value=660;gg.gain.value=.3;o.connect(gg).connect(a.destination);o.start();setTimeout(()=>{o.frequency.value=880},500);setTimeout(()=>o.stop(),1200);}catch(e){}}
 async function send(){const s=document.getElementById('st');try{const r=await fetch('/mobile-result?t='+encodeURIComponent(q.get('t')||''),{method:'POST',body:JSON.stringify({code:q.get('c'),defects:[...HS],note:document.getElementById('note').value})});s.textContent=r.ok?'Envoyé au PC ✓':'Refusé par le PC';}catch(e){s.textContent='Le PC ne répond pas';}}
 </script></body></html>
@@ -593,21 +573,6 @@ function Serve($client) {
     elseif ($path -like '/mobile-url*') {
       $c = ''; if ($path -match '[?&]c=([^&]+)') { $c = [uri]::UnescapeDataString($Matches[1]) }
       $tail = "/test-mobile?t=$($script:MobileToken)&c=$([uri]::EscapeDataString($c))"
-      # Android branché avec ADB : la page s'ouvre toute seule sur le téléphone, par le câble (caméra et micro marchent)
-      if ($script:MobileOn -and $script:Cur.state -eq 'android') {
-        $adb = Find-Exe 'adb.exe'
-        if ($adb) {
-          $ser = $null; foreach ($l in ((Run $adb 'devices' 8000).out -split "`r?`n")) { if ($l -match '^(\S+)\s+device$') { if (-not $ser -or $Matches[1] -eq $script:Cur.sn) { $ser = $Matches[1] } } }
-          if ($ser) {
-            $rv = Run $adb "-s $ser reverse tcp:$MobilePort tcp:$MobilePort" 8000
-            if ($rv.code -eq 0) {
-              $lu = "http://127.0.0.1:$MobilePort$tail"
-              Run $adb "-s $ser shell am start -a android.intent.action.VIEW -d `"$lu`"" 8000 | Out-Null
-              Send $client 200 (To-Json ([ordered]@{ url = $lu; opened = $true })); return
-            }
-          }
-        }
-      }
       $ip = Lan-Ip
       if (-not $script:MobileOn -or -not $ip) { Send $client 200 (To-Json ([ordered]@{ url = $null; message = 'Page mobile indisponible (réseau ou pare-feu).' })) }
       else { Send $client 200 (To-Json ([ordered]@{ url = "http://${ip}:$MobilePort$tail" })) }

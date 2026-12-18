@@ -1683,7 +1683,6 @@ $('#bDiag').onclick = async () => {
   if (T.x.map.imei != null) { const want = norm(T.row[T.x.map.imei]); if (want && ![r.imei, r.imei2, r.sn].filter(Boolean).map(norm).includes(want) && !confirm('Attention : l’appareil branché n’est pas celui de ' + codeOf(T.row) + '. Utiliser quand même ce diagnostic ?')) return; }
   T.diag = r; const B = r.battery || {}, out = [], auto = [];
   if (B.health != null) { out.push(bdg('Batterie ' + B.health + ' %', B.health >= 85 ? 'g' : B.health >= 80 ? 'o' : 'r')); if (B.health < 80 && !T.dp.has('电池效率低')) { T.dp.add('电池效率低'); auto.push('Batterie < 80 %'); } if (!T.bat && T.x.map.bat != null) { T.bat = B.health + '%'; $('#fBat').value = T.bat; } }
-  else if (B.state) out.push(bdg('Batterie : ' + B.state, B.state === 'bon' ? 'g' : 'r'));
   if (B.cycles != null) out.push(bdg(B.cycles + ' cycles', B.cycles < 500 ? 'g' : B.cycles < 1000 ? 'o' : 'r'));
   if (B.level != null) out.push(bdg('Charge ' + B.level + ' %' + (B.charging ? ' ⚡' : ''), 'n'));
   if (B.temp != null) out.push(bdg(B.temp + ' °C', B.temp < 40 ? 'n' : 'o'));
@@ -1706,8 +1705,7 @@ $('#bMob').onclick = async () => {
   if (!r || !r.url) return msg(r ? r.message : 'Le lecteur ne répond pas : lance « Lancer tests appareils.bat ».', 'warn');
   const q = new QRLIB.QRCode(-1, QRLIB.L.M); q.addData(r.url); q.make(); const n = q.getModuleCount(), m = 4; let p = '';
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p += `M${x + m} ${y + m}h1v1h-1z`;
-  if (r.opened) { box.innerHTML = '<div class="okb">Page de tests ouverte sur le téléphone branché (par le câble : caméra et micro testables dans la page). Fais les tests puis « Envoyer au PC ».</div>'; box.style.display = 'flex'; T.mobileAt = Date.now() - 1000; return; }
-  box.innerHTML = `<svg viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" style="width:200px;height:200px;background:#fff"><path d="${p}"/></svg><div class="mut" style="max-width:420px">Scanne avec l’appareil photo du téléphone (connecté au même Wi-Fi que le PC). Fais les tests, puis « Envoyer au PC » : les défauts HS se cochent ici tout seuls.<br>Adresse : ${esc(r.url.replace(/t=[^&]+/, 't=…'))}<br>Si le téléphone n’ouvre pas la page : sur ce PC, PowerShell en administrateur, une seule fois :<br><code style="user-select:all">New-NetFirewallRule -DisplayName "Colis retour tests mobile" -Direction Inbound -Protocol TCP -LocalPort 41991 -Action Allow -Profile Private</code></div>`;
+  box.innerHTML = `<svg viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" style="width:200px;height:200px;background:#fff"><path d="${p}"/></svg><div class="mut" style="max-width:420px">Scanne avec l’appareil photo du téléphone (connecté au même Wi-Fi que le PC). Fais les tests (écran, tactile, haut-parleur ; caméras, micro, vibreur et Face ID avec les applis du téléphone), puis « Envoyer au PC » : les HS se cochent ici tout seuls.<br>Adresse : ${esc(r.url.replace(/t=[^&]+/, 't=…'))}<br>Si le téléphone n’ouvre pas la page : sur ce PC, PowerShell en administrateur, une seule fois :<br><code style="user-select:all">New-NetFirewallRule -DisplayName "Colis retour tests mobile" -Direction Inbound -Protocol TCP -LocalPort 41991 -Action Allow -Profile Private</code></div>`;
   box.style.display = 'flex'; T.mobileAt = Date.now() - 1000;
 };
 async function mobPoll() {
