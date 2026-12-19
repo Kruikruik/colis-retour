@@ -1535,10 +1535,15 @@ function renderGroups() {
   preview();
 }
 const oldText = () => T.row && T.x.map.dp != null ? String(T.row[T.x.map.dp] ?? '').trim() : '';
-const oldHas = z => !!oldText() && oldText().includes(z);
+/* the registration often writes the same problem in other words (震动异常 for 震动坏, 不读卡 for 无服务/不读卡…): counted as already noted */
+const KW = { '换过屏': /换.?屏/, '屏幕有斑/坏点': /斑|坏点|亮点|黑点/, '烧屏': /烧屏|残影/, '触摸失灵': /触摸|触屏|失灵/, '无原彩': /原彩/, '面容失效': /面容|face\s*id/i, '指纹失效': /指纹/,
+  '后摄问题': /后摄|后置摄像/, '前摄问题': /前摄|前置摄像/, '变焦/防抖问题': /变焦|防抖/, '闪光灯坏': /闪光/, '镜头进灰/模糊': /进灰|模糊/, '扬声器坏': /扬声器|喇叭|外放/, '听筒坏': /听筒/, '麦克风坏': /麦克风|话筒|送话/,
+  'WiFi/蓝牙坏': /wifi|蓝牙/i, '无服务/不读卡': /无服务|不读卡|读卡|信号/, 'NFC坏': /nfc/i, '不充电': /不充电|充电异常/, '无线充坏': /无线充/, '按键坏': /按键|按钮/, '震动坏': /震动|振动/,
+  '电池效率低': /电池/, '重启/主板问题': /重启|主板|死机/, '进水': /进水|氧化/, '屏幕划痕': /屏幕划痕|屏划/, '后玻璃划痕': /后玻璃划痕|后盖划/, '屏幕碎': /屏幕碎|屏碎|屏爆|碎屏/, '后玻璃碎': /后玻璃碎|后盖碎/, '壳花': /壳花|边框花/ };
+const oldHas = z => { const o = oldText(); return !!o && (o.includes(z) || (KW[z] ? KW[z].test(o) : false)); };
 /* merged text: what the Excel already has, then the new problems not already written, without duplicates */
 function mergedDp() {
-  const old = oldText(), add = [...T.dp].filter(z => !old.includes(z));
+  const old = oldText(), add = [...T.dp].filter(z => !oldHas(z));
   const note = $('#note').value.trim();
   let t = [old, ...add].filter(Boolean).join(' ');
   if (note && !t.includes(note)) t = [t, note].filter(Boolean).join(' ');
@@ -1691,7 +1696,8 @@ $('#bDiag').onclick = async () => {
   if (r.mdm != null) out.push(bdg(r.mdm ? 'MDM / profil de gestion' : 'Pas de MDM', r.mdm ? 'o' : 'g'));
   if (r.supervised != null) out.push(bdg(r.supervised ? 'Supervisé' : 'Non supervisé', r.supervised ? 'o' : 'g'));
   if (r.profiles && r.profiles.length) out.push(bdg('Profils : ' + r.profiles.join(', '), 'o'));
-  out.push(bdg(r.simlock == null ? 'Simlock : non lisible' : r.simlock ? 'Simlock' : 'Pas de simlock', r.simlock == null ? 'n' : r.simlock ? 'r' : 'g'));
+  if (r.kind === 'apple') out.push(bdg(r.simlock == null ? 'Simlock : non lisible' : r.simlock ? 'Simlock' : 'Pas de simlock', r.simlock == null ? 'n' : r.simlock ? 'r' : 'g'));
+  if (r.kind === 'android') { const d = DEVLAST || {}; if (d.model || r.model) out.push(bdg(d.model || r.model, 'n')); if (d.csc) out.push(bdg('Région ' + d.csc, 'n')); if (r.imei) out.push(bdg('IMEI ' + r.imei, 'n')); }
   if (r.activation) out.push(bdg(r.activation === 'Activated' ? 'Activé' : 'Non activé', 'n'));
   $('#diagOut').innerHTML = out.join(' ') + (r.notes && r.notes.length ? '<div class="mut" style="margin-top:6px">' + esc(r.notes.join(' ')) + '</div>' : '') + (auto.length ? '<div class="mut" style="margin-top:6px">Coché automatiquement : ' + esc(auto.join(', ')) + ' (modifiable).</div>' : '');
   segRender(); renderGroups();
