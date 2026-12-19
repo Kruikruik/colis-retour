@@ -69,6 +69,28 @@ td.sku{white-space:normal}
 .badb{margin-top:6px;padding:10px 12px;border-radius:8px;background:#c4321c;color:#fff;font-weight:700;font-size:16px}
 #pv{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fcfcfd;min-height:42px;font-size:16px}
 #qrMob{display:none;gap:16px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.cg{font-weight:700;margin:14px 0 4px;color:var(--ink)}
+.ck{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid #eaecf0;border-radius:8px;margin:4px 0;background:#fff}
+.ck.ok{background:#f0fdf4;border-color:#abefc6}.ck.hs{background:#fef3f2;border-color:#fecdca}
+.ckl{min-width:0}.ckl .mut{font-size:12px}
+.ckb{display:flex;gap:6px;flex:none}.ckb button{padding:7px 14px}
+.ckb button[data-v=ok].on{background:#12805c;border-color:#12805c;color:#fff}.ckb button[data-v=hs].on{background:#c4321c;border-color:#c4321c;color:#fff}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;vertical-align:1px}
+.tag.a{background:#e0eaff;color:#1f5eff}.tag.o{background:#fef0c7;color:#93370d}
+.step{font-size:17px;font-weight:700;margin:18px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-size:14px}
+.okt{color:var(--ok);font-weight:700;font-size:13px}
+.cg{font-weight:700;margin:14px 0 4px;color:var(--ink)}
+.ck{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid #eaecf0;border-radius:8px;margin:4px 0;background:#fff}
+.ck.ok{background:#f0fdf4;border-color:#abefc6}.ck.hs{background:#fef3f2;border-color:#fecdca}
+.ckl{min-width:0}.ckl .mut{font-size:12px}
+.ckb{display:flex;gap:6px;flex:none}.ckb button{padding:7px 14px}
+.ckb button[data-v=ok].on{background:#12805c;border-color:#12805c;color:#fff}.ckb button[data-v=hs].on{background:#c4321c;border-color:#c4321c;color:#fff}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;vertical-align:1px}
+.tag.a{background:#e0eaff;color:#1f5eff}.tag.o{background:#fef0c7;color:#93370d}
+.step{font-size:17px;font-weight:700;margin:18px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-size:14px}
+.okt{color:var(--ok);font-weight:700;font-size:13px}
 </style></head><body>
 <main>
 <h1>Test appareils</h1>
@@ -89,16 +111,30 @@ td.sku{white-space:normal}
 
   <div id="card" style="display:none;margin-top:10px;border-top:1px solid #eaecf0;padding-top:12px">
     <div id="fiche"></div>
-    <div class="btns" style="margin-top:10px"><button id="bDiag" class="pri">Diagnostic auto USB</button><button id="bMob">Tests sur le téléphone (QR)</button></div>
-    <div id="diagOut" style="margin-top:10px"></div>
+
+    <div class="step"><span class="n">1</span>Lu tout seul par le câble</div>
+    <div id="autoOut"></div>
+
+    <div class="step"><span class="n">2</span>À tester à la main <span id="prog" class="mut"></span></div>
+    <div class="mut">Pour chaque ligne : <b>OK</b> si ça marche, <b>HS</b> si c’est en panne. Sous chaque ligne : comment tester.</div>
+    <div class="btns" style="margin-top:8px"><button id="bMob">Écran / tactile / son sur le téléphone (QR)</button><button id="bAllOk">Tout le reste OK</button></div>
     <div id="qrMob"></div>
-    <div class="row" id="rowId"><label>ID</label><div class="seg seg1" data-f="idl"><button type="button" data-v="有id">ID</button><button type="button" data-v="有密码">Code</button></div></div>
-    <div class="row" id="rowPw"><label>Allumage</label><div class="seg seg1" data-f="pw"><button type="button" data-v="不开机">Ne s'allume pas</button></div></div>
-    <div class="row" id="rowBat"><label for="fBat">Batterie</label><input id="fBat" placeholder="ex. 87% (rempli par le diagnostic)" autocomplete="off"></div>
-    <div id="groups" style="margin-top:6px"></div>
+    <div id="checks"></div>
+
+    <div class="step"><span class="n">3</span>Apparence oubliée à l’enregistrement <span class="mut" style="font-weight:400;font-size:13px">(seulement si besoin)</span></div>
+    <div class="seg" id="app"></div>
+    <div id="cells">
+      <div class="mut" style="margin-top:12px">Cases vides de l’Excel que le test peut remplir :</div>
+      <div class="row" id="rowId"><label>ID</label><div class="seg seg1" data-f="idl"><button type="button" data-v="有id">ID</button><button type="button" data-v="有密码">Code</button></div></div>
+      <div class="row" id="rowPw"><label>Allumage</label><div class="seg seg1" data-f="pw"><button type="button" data-v="不开机">Ne s'allume pas</button></div></div>
+      <div class="row" id="rowBat"><label for="fBat">Batterie</label><input id="fBat" placeholder="ex. 87% (rempli par le câble sur iPhone)" autocomplete="off"></div>
+    </div>
+
+    <div class="step"><span class="n">4</span>Résultat pour le WPS</div>
     <div class="row"><label for="note">Note libre</label><input id="note" autocomplete="off" placeholder="optionnel, ajoutée à la suite (en chinois si possible)"></div>
+    <div class="row"><label>Si tout est OK</label><select id="rasMode" style="width:auto"><option value="正常">écrire « 正常 »</option><option value="">laisser la case vide</option></select></div>
     <div class="row"><label>Texte pour 检测出的问题详情</label><div id="pv"></div></div>
-    <div class="mut" style="margin:-2px 0 0 160px">En gris : déjà noté dans l’Excel (gardé). En gras : ajouté par ce test.</div>
+    <div class="mut" style="margin:-2px 0 0 160px">En gris : déjà noté dans l’Excel (gardé). En gras : ajouté par ce test (les lignes HS).</div>
   </div>
   <div class="btns">
     <button id="bDone" class="pri" disabled>Terminer le test et copier pour le WPS</button>
@@ -1396,7 +1432,7 @@ const LS = 'testAppareils.v1';
 let ALL = (() => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } })();
 const saveAll = () => { try { localStorage.setItem(LS, JSON.stringify(ALL)); } catch {} };
 let DB = { list: [] };
-const T = { x: null, row: null, dp: new Set(), idl: '', pw: '', bat: '', diag: null, mobileAt: 0, mod: null };
+const T = { x: null, row: null, res: {}, app: new Set(), autoRes: {}, idl: '', pw: '', bat: '', diag: null, diagFor: null, mobileAt: 0, mod: null };
 const API = 'http://127.0.0.1:41990';
 
 /* ---------- Excel reading: same as « Enregistrement colis retour » ---------- */
@@ -1516,57 +1552,6 @@ async function copyText(t) {
   let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok;
 }
 
-/* ---------- problems: French on screen → Chinese in 检测出的问题详情 ---------- */
-const GROUPS = [
-  ['Écran', [['Écran changé', '换过屏'], ['Tache / pixel', '屏幕有斑/坏点'], ['Burn-in', '烧屏'], ['Tactile HS', '触摸失灵'], ['True Tone absent', '无原彩']]],
-  ['Biométrie', [['Face ID HS', '面容失效'], ['Touch ID / Empreinte HS', '指纹失效']]],
-  ['Caméras', [['Caméra arrière', '后摄问题'], ['Caméra avant', '前摄问题'], ['Zoom / stabilisation', '变焦/防抖问题'], ['Flash', '闪光灯坏'], ['Poussière / flou', '镜头进灰/模糊']]],
-  ['Audio', [['Haut-parleur', '扬声器坏'], ['Écouteur appel', '听筒坏'], ['Micro', '麦克风坏']]],
-  ['Connectivité / charge', [['Wi-Fi / Bluetooth', 'WiFi/蓝牙坏'], ['Réseau / SIM', '无服务/不读卡'], ['NFC', 'NFC坏'], ['Charge filaire', '不充电'], ['Charge sans fil', '无线充坏']]],
-  ['Physique / système', [['Boutons', '按键坏'], ['Vibreur', '震动坏'], ['Batterie < 80 %', '电池效率低'], ['Reboot / panic-full', '重启/主板问题'], ['Oxydation', '进水']]],
-  ['Apparence', [['Écran rayé', '屏幕划痕'], ['Vitre arrière rayée', '后玻璃划痕'], ['Écran fissuré', '屏幕碎'], ['Vitre arrière fissurée', '后玻璃碎'], ['Coque rayée', '壳花']]]
-];
-const ZH2FR = new Map(GROUPS.flatMap(g => g[1]).map(([f, z]) => [z, f]));
-const RKEY = 'testAppareils.ras';
-let RAS_TXT = (() => { try { return localStorage.getItem(RKEY) || '正常'; } catch { return '正常'; } })();
-function renderGroups() {
-  $('#groups').innerHTML = GROUPS.map(([g, items]) => `<div class="row"><label>${g}</label><div class="seg multi">${items.map(([f, z]) => `<button type="button" data-z="${esc(z)}" class="${T.dp.has(z) ? 'on' : ''}${oldHas(z) ? ' old' : ''}" title="${esc(z)}">${esc(f)}</button>`).join('')}</div></div>`).join('')
-    + `<div class="row"><label>Rien à signaler</label><div class="seg"><button type="button" id="bRas" class="${T.ras ? 'on' : ''}">RAS / Fonctionnel</button> <select id="rasMode" style="width:auto;margin-left:8px"><option value="正常" ${RAS_TXT === '正常' ? 'selected' : ''}>écrit « 正常 »</option><option value="" ${RAS_TXT === '' ? 'selected' : ''}>laisse vide</option></select></div></div>`;
-  preview();
-}
-const oldText = () => T.row && T.x.map.dp != null ? String(T.row[T.x.map.dp] ?? '').trim() : '';
-/* the registration often writes the same problem in other words (震动异常 for 震动坏, 不读卡 for 无服务/不读卡…): counted as already noted */
-const KW = { '换过屏': /换.?屏/, '屏幕有斑/坏点': /斑|坏点|亮点|黑点/, '烧屏': /烧屏|残影/, '触摸失灵': /触摸|触屏|失灵/, '无原彩': /原彩/, '面容失效': /面容|face\s*id/i, '指纹失效': /指纹/,
-  '后摄问题': /后摄|后置摄像/, '前摄问题': /前摄|前置摄像/, '变焦/防抖问题': /变焦|防抖/, '闪光灯坏': /闪光/, '镜头进灰/模糊': /进灰|模糊/, '扬声器坏': /扬声器|喇叭|外放/, '听筒坏': /听筒/, '麦克风坏': /麦克风|话筒|送话/,
-  'WiFi/蓝牙坏': /wifi|蓝牙/i, '无服务/不读卡': /无服务|不读卡|读卡|信号/, 'NFC坏': /nfc/i, '不充电': /不充电|充电异常/, '无线充坏': /无线充/, '按键坏': /按键|按钮/, '震动坏': /震动|振动/,
-  '电池效率低': /电池/, '重启/主板问题': /重启|主板|死机/, '进水': /进水|氧化/, '屏幕划痕': /屏幕划痕|屏划/, '后玻璃划痕': /后玻璃划痕|后盖划/, '屏幕碎': /屏幕碎|屏碎|屏爆|碎屏/, '后玻璃碎': /后玻璃碎|后盖碎/, '壳花': /壳花|边框花/ };
-const oldHas = z => { const o = oldText(); return !!o && (o.includes(z) || (KW[z] ? KW[z].test(o) : false)); };
-/* merged text: what the Excel already has, then the new problems not already written, without duplicates */
-function mergedDp() {
-  const old = oldText(), add = [...T.dp].filter(z => !oldHas(z));
-  const note = $('#note').value.trim();
-  let t = [old, ...add].filter(Boolean).join(' ');
-  if (note && !t.includes(note)) t = [t, note].filter(Boolean).join(' ');
-  if (!t && T.ras) t = RAS_TXT;
-  return t;
-}
-function preview() {
-  const t = mergedDp(), old = oldText();
-  $('#pv').innerHTML = t ? (old ? `<span class="mut">${esc(old)}</span>` + (t.length > old.length ? ' <b>' + esc(t.slice(old.length).trim()) + '</b>' : '') : '<b>' + esc(t) + '</b>') : '<span class="mut">(vide)</span>';
-  $('#bDone').disabled = !T.row; $('#bLine').disabled = !T.row;
-}
-$('#groups').addEventListener('click', e => {
-  const b = e.target.closest('button[data-z]'); if (b) { const z = b.dataset.z; if (T.dp.has(z)) T.dp.delete(z); else { T.dp.add(z); T.ras = false; } renderGroups(); return; }
-  if (e.target.closest('#bRas')) { T.ras = !T.ras; if (T.ras) T.dp.clear(); renderGroups(); }
-});
-$('#groups').addEventListener('change', e => { if (e.target.id === 'rasMode') { RAS_TXT = e.target.value; try { localStorage.setItem(RKEY, RAS_TXT); } catch {} preview(); } });
-$('#note').addEventListener('input', preview);
-/* ID / allumage: only to fill a cell the registration left empty */
-document.querySelectorAll('.seg1').forEach(g => g.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || !T.row) return; const f = g.dataset.f; T[f] = T[f] === b.dataset.v ? '' : b.dataset.v; segRender();
-}));
-function segRender() { document.querySelectorAll('.seg1').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', T[g.dataset.f] === b.dataset.v))); }
-
 /* ---------- open the Excel ---------- */
 const drop = $('#drop');
 drop.onclick = () => $('#file').click();
@@ -1609,6 +1594,109 @@ function colEditor() {
 }
 function badge() { const b = $('#coBadge'), p = T.x && T.x.prefix; b.style.display = p ? '' : 'none'; if (!p) return; let h = 0; for (const c of p) h = (h * 31 + c.charCodeAt(0)) % 360; b.textContent = p.replace(/-+$/, ''); b.style.background = `hsl(${h} 65% 38%)`; }
 
+
+/* ---------- the check-list: one line per thing to test, OK or HS ---------- */
+/* a = auto (read by USB on an iPhone), then the manual tests; hint = how to test, per brand */
+const CHECKS = [
+  { g: 'Batterie et carte mère', items: [
+    { z: '电池效率低', f: 'Batterie (santé ≥ 80 %)', auto: 'apple', i: 'Réglages > Batterie > État de la batterie', s: 'Appli Samsung Members > Diagnostic > Batterie' },
+    { z: '重启/主板问题', f: 'Pas de redémarrage tout seul (panic-full)', auto: 'apple', i: 'Réglages > Confidentialité > Analyse > données : pas de « panic-full »', s: 'Le téléphone ne redémarre pas tout seul pendant le test' } ] },
+  { g: 'Écran', items: [
+    { z: '屏幕有斑/坏点', f: 'Pas de tache ni pixel mort', i: 'Couleurs unies (page QR)', s: '*#0*# > Red, Green, Blue, Black, White' },
+    { z: '烧屏', f: 'Pas d’écran marqué (burn-in)', i: 'Fond gris / blanc (page QR)', s: '*#0*# > White / Grey' },
+    { z: '触摸失灵', f: 'Tactile partout', i: 'Grille tactile (page QR)', s: '*#0*# > Touch' },
+    { z: '换过屏', f: 'Écran d’origine', i: 'Réglages > Général > Informations : pas de « pièce inconnue »', s: 'Couleurs / luminosité normales, pas de décalage' },
+    { z: '无原彩', f: 'True Tone présent', only: 'apple', i: 'Centre de contrôle > appui long luminosité' } ] },
+  { g: 'Biométrie', items: [
+    { z: '面容失效', f: 'Face ID', only: 'apple', i: 'Réglages > Face ID : enregistrer un visage' },
+    { z: '指纹失效', f: 'Empreinte / Touch ID', i: 'Réglages > Touch ID (bouton Home)', s: 'Paramètres > Biométrie > Empreintes' } ] },
+  { g: 'Caméras', items: [
+    { z: '后摄问题', f: 'Caméra arrière', i: 'Appli Appareil photo, toutes les focales', s: '*#0*# > Mega cam' },
+    { z: '前摄问题', f: 'Caméra avant', i: 'Appli Appareil photo, selfie', s: '*#0*# > Front cam' },
+    { z: '变焦/防抖问题', f: 'Zoom / stabilisation (pas de tremblement)', i: 'Zoom x2 / x5 en vidéo', s: 'Zoom en vidéo' },
+    { z: '闪光灯坏', f: 'Flash / lampe', i: 'Centre de contrôle > lampe', s: 'Volet rapide > lampe' },
+    { z: '镜头进灰/模糊', f: 'Pas de poussière ni flou', i: 'Photo d’un mur blanc', s: 'Photo d’un mur blanc' } ] },
+  { g: 'Audio', items: [
+    { z: '扬声器坏', f: 'Haut-parleur', i: 'Son (page QR) ou sonnerie', s: '*#0*# > Speaker' },
+    { z: '听筒坏', f: 'Écouteur d’appel', i: 'Mémo vocal écouté contre l’oreille', s: '*#0*# > Receiver' },
+    { z: '麦克风坏', f: 'Micro', i: 'Mémo vocal : enregistrer puis réécouter', s: '*#0*# > Speech recording' } ] },
+  { g: 'Connectivité et charge', items: [
+    { z: 'WiFi/蓝牙坏', f: 'Wi-Fi / Bluetooth', i: 'Se connecte au Wi-Fi', s: 'Se connecte au Wi-Fi' },
+    { z: '无服务/不读卡', f: 'Réseau / carte SIM', i: 'Carte SIM de test : barres de réseau', s: 'Carte SIM de test : barres de réseau' },
+    { z: '不充电', f: 'Charge au câble', i: 'L’éclair de charge apparaît', s: 'L’éclair de charge apparaît' },
+    { z: '无线充坏', f: 'Charge sans fil', i: 'Chargeur induction', s: 'Chargeur induction' },
+    { z: 'NFC坏', f: 'NFC', opt: 1, i: 'Badge ou carte sans contact', s: '*#0*# > NFC (si présent)' } ] },
+  { g: 'Physique', items: [
+    { z: '按键坏', f: 'Boutons (volume, marche, silencieux)', i: 'Appuyer sur chaque bouton', s: '*#0*# > Sensor / boutons' },
+    { z: '震动坏', f: 'Vibreur', i: 'Bouton silencieux', s: '*#0*# > Vibration' },
+    { z: '进水', f: 'Pas d’oxydation', i: 'Tiroir SIM : pastille pas rouge', s: 'Tiroir SIM : pastille pas rouge' } ] }
+];
+const APPEAR = [['Écran rayé', '屏幕划痕'], ['Vitre arrière rayée', '后玻璃划痕'], ['Écran fissuré', '屏幕碎'], ['Vitre arrière fissurée', '后玻璃碎'], ['Coque rayée', '壳花']];
+const ALLZ = new Map([...CHECKS.flatMap(g => g.items.map(o => [o.z, o.f])), ...APPEAR.map(([f, z]) => [z, f])]);
+/* the registration often writes the same problem in other words (震动异常 for 震动坏, 不读卡 for 无服务/不读卡…) */
+const KW = { '换过屏': /换.?屏/, '屏幕有斑/坏点': /斑|坏点|亮点|黑点/, '烧屏': /烧屏|残影/, '触摸失灵': /触摸|触屏|失灵/, '无原彩': /原彩/, '面容失效': /面容|face\s*id/i, '指纹失效': /指纹/,
+  '后摄问题': /后摄|后置摄像/, '前摄问题': /前摄|前置摄像/, '变焦/防抖问题': /变焦|防抖/, '闪光灯坏': /闪光/, '镜头进灰/模糊': /进灰|模糊/, '扬声器坏': /扬声器|喇叭|外放/, '听筒坏': /听筒/, '麦克风坏': /麦克风|话筒|送话/,
+  'WiFi/蓝牙坏': /wifi|蓝牙/i, '无服务/不读卡': /无服务|不读卡|读卡|信号/, 'NFC坏': /nfc/i, '不充电': /不充电|充电异常/, '无线充坏': /无线充/, '按键坏': /按键|按钮/, '震动坏': /震动|振动/,
+  '电池效率低': /电池/, '重启/主板问题': /重启|主板|死机/, '进水': /进水|氧化/, '屏幕划痕': /屏幕划痕|屏划/, '后玻璃划痕': /后玻璃划痕|后盖划/, '屏幕碎': /屏幕碎|屏碎|屏爆|碎屏/, '后玻璃碎': /后玻璃碎|后盖碎/, '壳花': /壳花|边框花/ };
+const oldText = () => T.row && T.x.map.dp != null ? String(T.row[T.x.map.dp] ?? '').trim() : '';
+const oldHas = z => { const o = oldText(); return !!o && (o.includes(z) || (KW[z] ? KW[z].test(o) : false)); };
+const RKEY = 'testAppareils.ras';
+let RAS_TXT = (() => { try { const v = localStorage.getItem(RKEY); return v == null ? '正常' : v; } catch { return '正常'; } })();
+/* brand of the phone being tested: from the plugged device, else from the SKU */
+function brand() {
+  const d = DEVLAST; if (d && T.row && devMatches(d)) return d.state === 'android' ? 'android' : 'apple';
+  const s = T.x && T.row && T.x.map.sku != null ? String(T.row[T.x.map.sku] || '') : '';
+  return /iphone|ipad|apple|^\s*1[1-7]\b/i.test(s) ? 'apple' : /galaxy|samsung|^\s*s2\d|pixel|xiaomi|redmi/i.test(s) ? 'android' : 'apple';
+}
+const items = () => { const b = brand(); return CHECKS.map(g => ({ g: g.g, items: g.items.filter(o => !o.only || o.only === b) })).filter(g => g.items.length); };
+function renderChecks() {
+  const b = brand(), auto = b === 'apple' && T.diag && T.diag.kind === 'apple';
+  let h = '', n = 0, done = 0;
+  for (const g of items()) {
+    h += `<div class="cg">${esc(g.g)}</div>`;
+    for (const o of g.items) {
+      n++; const v = T.res[o.z], old = oldHas(o.z), isAuto = auto && o.auto === 'apple' && T.autoRes[o.z];
+      if (v) done++;
+      h += `<div class="ck ${v || ''}" data-z="${esc(o.z)}"><div class="ckl"><b>${esc(o.f)}</b>${isAuto ? ' <span class="tag a">auto</span>' : ''}${old ? ' <span class="tag o">déjà noté à l’enregistrement</span>' : ''}${o.opt ? ' <span class="tag">si le modèle en a</span>' : ''}<div class="mut">${esc((isAuto ? T.autoRes[o.z] + ' · ' : '') + (b === 'android' ? (o.s || o.i) : o.i))}</div></div>`
+        + `<div class="ckb"><button type="button" data-v="ok" class="${v === 'ok' ? 'on' : ''}">OK</button><button type="button" data-v="hs" class="${v === 'hs' ? 'on' : ''}">HS</button></div></div>`;
+    }
+  }
+  $('#checks').innerHTML = h;
+  $('#prog').textContent = `${done} / ${n} testés` + (done < n ? ` — reste ${n - done}` : ' ✓');
+  $('#prog').className = done < n ? 'mut' : 'okt';
+  $('#app').innerHTML = APPEAR.map(([f, z]) => `<button type="button" data-z="${esc(z)}" class="${T.app.has(z) ? 'on' : ''}${oldHas(z) ? ' old' : ''}" title="${esc(z)}">${esc(f)}${oldHas(z) ? ' (déjà noté)' : ''}</button>`).join('');
+  $('#rasMode').value = RAS_TXT;
+  preview();
+}
+$('#checks').addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]'); if (!b) return; const z = b.closest('.ck').dataset.z;
+  T.res[z] = T.res[z] === b.dataset.v ? undefined : b.dataset.v; if (!T.res[z]) delete T.res[z]; renderChecks();
+});
+$('#app').addEventListener('click', e => { const b = e.target.closest('button[data-z]'); if (!b) return; const z = b.dataset.z; T.app.has(z) ? T.app.delete(z) : T.app.add(z); renderChecks(); });
+$('#bAllOk').onclick = () => { for (const g of items()) for (const o of g.items) if (!T.res[o.z]) T.res[o.z] = oldHas(o.z) ? 'hs' : 'ok'; renderChecks(); };
+$('#rasMode').onchange = e => { RAS_TXT = e.target.value; try { localStorage.setItem(RKEY, RAS_TXT); } catch {} preview(); };
+$('#note').addEventListener('input', preview);
+const hsList = () => [...items().flatMap(g => g.items).filter(o => T.res[o.z] === 'hs').map(o => o.z), ...T.app];
+/* merged text: what the Excel already has, then the new problems not already written, without duplicates */
+function mergedDp() {
+  const old = oldText(), add = hsList().filter(z => !oldHas(z)), note = $('#note').value.trim();
+  let t = [old, ...add].filter(Boolean).join(' ');
+  if (note && !t.includes(note)) t = [t, note].filter(Boolean).join(' ');
+  if (!t && hsList().length === 0 && Object.keys(T.res).length) t = RAS_TXT;
+  return t;
+}
+function preview() {
+  const t = mergedDp(), old = oldText();
+  $('#pv').innerHTML = t ? (old ? `<span class="mut">${esc(old)}</span>` + (t.length > old.length ? ' <b>' + esc(t.slice(old.length).trim()) + '</b>' : '') : '<b>' + esc(t) + '</b>') : '<span class="mut">(vide)</span>';
+  $('#bDone').disabled = !T.row; $('#bLine').disabled = !T.row;
+}
+/* empty cells of the Excel that the test can fill (never a filled one) */
+document.querySelectorAll('.seg1').forEach(g => g.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !T.row) return; const f = g.dataset.f; T[f] = T[f] === b.dataset.v ? '' : b.dataset.v; segRender();
+}));
+function segRender() { document.querySelectorAll('.seg1').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', T[g.dataset.f] === b.dataset.v))); }
+$('#fBat').addEventListener('input', () => { T.bat = $('#fBat').value.trim(); });
+
 /* ---------- choose the phone: code (or its end), IMEI / SN scanned from the DYMO label ---------- */
 const codeOf = r => String(r[T.x.map.code] || '').trim();
 const tested = c => DB.list.some(e => e.code === c);
@@ -1636,29 +1724,33 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDef
 $('#res').addEventListener('mousedown', e => { const d = e.target.closest('[data-i]'); if (d) { e.preventDefault(); choose($('#res')._list[+d.dataset.i]); } });
 $('#q').addEventListener('blur', () => setTimeout(() => $('#res').style.display = 'none', 150));
 $('#onlyNew').addEventListener('change', renderRes);
-function clearSel() { T.row = null; T.dp = new Set(); T.ras = false; T.idl = ''; T.pw = ''; T.bat = ''; T.diag = null; T.mod = null; $('#note').value = ''; $('#card').style.display = 'none'; $('#diagOut').innerHTML = ''; $('#qrMob').style.display = 'none'; preview(); }
+function clearSel() { Object.assign(T, { row: null, res: {}, app: new Set(), autoRes: {}, idl: '', pw: '', bat: '', diag: null, diagFor: null, mod: null }); $('#note').value = ''; $('#card').style.display = 'none'; $('#autoOut').innerHTML = ''; $('#qrMob').style.display = 'none'; preview(); }
 function choose(r, keep) {
   const x = T.x, mp = x.map, g = k => mp[k] != null ? String(r[mp[k]] ?? '').trim() : '';
   clearSel(); T.row = r; $('#q').value = codeOf(r); $('#res').style.display = 'none';
-  if (keep) { T.dp = new Set(keep.dp || []); T.idl = keep.idl || ''; T.pw = keep.pw || ''; T.bat = keep.bat || ''; $('#note').value = keep.note || ''; T.ras = !!keep.ras; T.mod = keep; }
+  /* problems already written at the registration: their line starts as HS */
+  for (const grp of CHECKS) for (const o of grp.items) if (oldHas(o.z)) T.res[o.z] = 'hs';
+  if (keep) { T.res = { ...(keep.res || {}) }; T.app = new Set(keep.app || []); T.idl = keep.idl || ''; T.pw = keep.pw || ''; T.bat = keep.bat || ''; $('#note').value = keep.note || ''; T.mod = keep; }
   const idlOld = g('idl'), pwOld = g('pw');
   $('#fiche').innerHTML = `<div class="code">${esc(codeOf(r))}</div><div style="margin:4px 0 8px"><b>LIGNE ${r._r}</b> · ${esc(g('sku'))} · IMEI <b>${esc(g('imei'))}</b></div>`
     + `<div class="mut">Noté à l’enregistrement : allumage <b>${esc(pwOld || '—')}</b> · ID <b>${esc(idlOld || '—')}</b> · problèmes <b>${esc(g('dp') || '—')}</b>${mp.bat != null ? ' · batterie <b>' + esc(g('bat') || '—') + '</b>' : ''}</div>`
     + (tested(codeOf(r)) && !keep ? '<div class="msg warn" style="display:block">Ce téléphone a déjà été testé dans cette session (voir l’historique).</div>' : '');
   $('#rowId').style.display = idlOld ? 'none' : ''; $('#rowPw').style.display = pwOld ? 'none' : ''; $('#rowBat').style.display = mp.bat != null && !g('bat') ? '' : 'none';
+  $('#cells').style.display = idlOld && pwOld && (mp.bat == null || g('bat')) ? 'none' : '';
   $('#fBat').value = T.bat;
-  $('#card').style.display = ''; segRender(); renderGroups(); devCheck();
+  $('#card').style.display = ''; segRender(); devCheck(); renderChecks(); autoStep();
   msg(keep ? 'Modification du test de ' + codeOf(r) + '.' : '');
 }
-$('#fBat').addEventListener('input', () => { T.bat = $('#fBat').value.trim(); });
 
 /* ---------- plugged device: must be the phone of the chosen code ---------- */
 let DEVLAST = null;
 const devIds = d => [d.imei, d.imei2, d.sn].filter(Boolean).map(norm);
+const devReady = d => d && (d.state === 'pret' || d.state === 'android');
+function devMatches(d) { if (!devReady(d) || !T.row || T.x.map.imei == null) return false; const w = norm(T.row[T.x.map.imei]); return !!w && devIds(d).includes(w); }
 function rowOfDevice(d) { const x = T.x; if (!x || x.map.imei == null) return null; const ids = devIds(d); return x.coded.slice().reverse().find(r => ids.includes(norm(r[x.map.imei]))) || null; }
 function devCheck() {
   const d = DEVLAST, box = $('#devBox');
-  if (!d || !(d.state === 'pret' || d.state === 'android' || d.state === 'partiel')) { box.innerHTML = d && d.state === 'confiance' ? '<span class="mut">Déverrouille l’appareil et appuie sur « Faire confiance ».</span>' : '<span class="mut">Aucun appareil branché (ou lecteur pas lancé).</span>'; return; }
+  if (!devReady(d)) { box.innerHTML = d && (d.state === 'confiance' || d.state === 'partiel') ? '<span class="mut">Déverrouille l’appareil et appuie sur « Faire confiance ».</span>' : '<span class="mut">Aucun appareil branché (ou lecteur pas lancé).</span>'; return; }
   const name = d.state === 'android' ? ((d.model || '') + ' ' + (d.name || '')).trim() : (d.productType || 'iPhone');
   let h = `<b>${esc(name)}</b> · IMEI ${esc(d.imei || '—')}${d.imei2 ? ' / ' + esc(d.imei2) : ''}${d.sn ? ' · SN ' + esc(d.sn) : ''}`;
   if (T.row && T.x.map.imei != null) {
@@ -1672,46 +1764,60 @@ function devCheck() {
 $('#devBox').addEventListener('click', e => { if (e.target.closest('#devGo')) { const o = rowOfDevice(DEVLAST); if (o) choose(o); } });
 async function devPoll() {
   let d = null; try { d = await (await fetch(API + '/etat', { cache: 'no-store', signal: AbortSignal.timeout(4000) })).json(); } catch {}
-  if (!T.diagBusy) { const ch = JSON.stringify(d) !== JSON.stringify(DEVLAST); DEVLAST = d; if (ch) devCheck(); }
+  if (!T.diagBusy) { const ch = JSON.stringify(d) !== JSON.stringify(DEVLAST); DEVLAST = d; if (ch) { devCheck(); if (T.row) { renderChecks(); autoStep(); } } }
   setTimeout(devPoll, d ? 1500 : 4000);
 }
 devPoll();
 
-/* ---------- automatic USB diagnosis ---------- */
+/* ---------- step 1: what is read by USB, by itself, as soon as the right phone is plugged ---------- */
 const bdg = (txt, k) => `<span class="bdg ${k}">${esc(txt)}</span>`;
-$('#bDiag').onclick = async () => {
-  if (!T.row) return msg('Choisis d’abord le code du téléphone.', 'warn');
-  const b = $('#bDiag'); b.disabled = true; b.textContent = 'Diagnostic… (jusqu’à 1 min)'; T.diagBusy = true;
+function autoStep() {
+  const box = $('#autoOut'), d = DEVLAST;
+  if (!T.row) return;
+  if (T.diagBusy) { box.innerHTML = '<span class="mut">Lecture du téléphone… (jusqu’à 1 min)</span>'; return; }
+  if (T.diag && T.diagFor === codeOf(T.row)) return showAuto();
+  if (!devReady(d)) { box.innerHTML = '<span class="mut">Branche le téléphone : ce qui se lit par le câble se remplit tout seul. Sinon, passe directement à l’étape 2.</span>'; return; }
+  if (!devMatches(d)) { box.innerHTML = '<span class="mut">Le téléphone branché n’est pas celui de ce code (voir plus haut).</span>'; return; }
+  if (d.state === 'android') { T.diag = { kind: 'android' }; T.diagFor = codeOf(T.row); return showAuto(); }
+  runDiag();
+}
+async function runDiag() {
+  T.diagBusy = true; autoStep();
   let r = null; try { r = await (await fetch(API + '/diag', { cache: 'no-store', signal: AbortSignal.timeout(150000) })).json(); } catch {}
-  T.diagBusy = false; b.disabled = false; b.textContent = 'Diagnostic auto USB';
-  if (!r || !r.ok) { $('#diagOut').innerHTML = '<div class="msg warn" style="display:block">' + esc(r ? (r.notes || []).join(' ') || 'Diagnostic impossible.' : 'Le lecteur ne répond pas : lance « Lancer tests appareils.bat ».') + '</div>'; return; }
-  if (T.x.map.imei != null) { const want = norm(T.row[T.x.map.imei]); if (want && ![r.imei, r.imei2, r.sn].filter(Boolean).map(norm).includes(want) && !confirm('Attention : l’appareil branché n’est pas celui de ' + codeOf(T.row) + '. Utiliser quand même ce diagnostic ?')) return; }
-  T.diag = r; const B = r.battery || {}, out = [], auto = [];
-  if (B.health != null) { out.push(bdg('Batterie ' + B.health + ' %', B.health >= 85 ? 'g' : B.health >= 80 ? 'o' : 'r')); if (B.health < 80 && !T.dp.has('电池效率低')) { T.dp.add('电池效率低'); auto.push('Batterie < 80 %'); } if (!T.bat && T.x.map.bat != null) { T.bat = B.health + '%'; $('#fBat').value = T.bat; } }
+  T.diagBusy = false;
+  if (!r || !r.ok) { $('#autoOut').innerHTML = '<div class="msg warn" style="display:block">' + esc(r ? (r.notes || []).join(' ') || 'Lecture impossible.' : 'Le lecteur ne répond pas : lance « Lancer tests appareils.bat ».') + ' <button type="button" id="bRetry">Réessayer</button></div>'; return; }
+  T.diag = r; T.diagFor = codeOf(T.row);
+  /* results that answer a line of the check-list (only if not answered by hand) */
+  const B = r.battery || {};
+  if (B.health != null) { T.autoRes['电池效率低'] = 'Santé ' + B.health + ' %' + (B.cycles != null ? ', ' + B.cycles + ' cycles' : ''); if (!T.res['电池效率低']) T.res['电池效率低'] = B.health < 80 ? 'hs' : 'ok'; if (!T.bat && T.x.map.bat != null) { T.bat = B.health + '%'; $('#fBat').value = T.bat; } }
+  if (r.panics && r.panics.count != null) { T.autoRes['重启/主板问题'] = r.panics.count ? r.panics.count + ' panic-full' + (r.panics.last ? ', dernier ' + r.panics.last : '') : 'Aucun panic-full'; if (!T.res['重启/主板问题']) T.res['重启/主板问题'] = r.panics.count ? 'hs' : 'ok'; }
+  if (r.fmip && !T.idl && T.x.map.idl != null && !String(T.row[T.x.map.idl] || '').trim()) { T.idl = '有id'; segRender(); }
+  showAuto(); renderChecks();
+}
+$('#autoOut').addEventListener('click', e => { if (e.target.closest('#bRetry')) runDiag(); });
+function showAuto() {
+  const r = T.diag, d = DEVLAST || {}, box = $('#autoOut');
+  if (r.kind === 'android') { box.innerHTML = bdg((d.model || 'Samsung') + (d.csc ? ' · ' + d.csc : ''), 'n') + bdg('IMEI ' + (d.imei || '—'), 'n') + '<div class="mut" style="margin-top:6px">Sur Samsung, le câble donne seulement l’identité du téléphone : tout se teste à l’étape 2 (code <b>*#0*#</b> dans l’appli Téléphone).</div>'; return; }
+  const B = r.battery || {}, out = [];
+  if (B.health != null) out.push(bdg('Batterie ' + B.health + ' %', B.health >= 85 ? 'g' : B.health >= 80 ? 'o' : 'r'));
   if (B.cycles != null) out.push(bdg(B.cycles + ' cycles', B.cycles < 500 ? 'g' : B.cycles < 1000 ? 'o' : 'r'));
+  if (r.panics && r.panics.count != null) out.push(bdg(r.panics.count ? r.panics.count + ' panic-full' : 'Aucun panic-full', r.panics.count ? 'r' : 'g'));
+  if (r.fmip != null) out.push(bdg(r.fmip ? 'Localiser activé (ID)' + (r.fmAccount ? ' ' + r.fmAccount : '') : 'Localiser désactivé', r.fmip ? 'r' : 'g'));
+  if (r.mdm) out.push(bdg('MDM / profil de gestion', 'o'));
+  if (r.supervised) out.push(bdg('Supervisé', 'n'));
   if (B.level != null) out.push(bdg('Charge ' + B.level + ' %' + (B.charging ? ' ⚡' : ''), 'n'));
-  if (B.temp != null) out.push(bdg(B.temp + ' °C', B.temp < 40 ? 'n' : 'o'));
-  if (r.panics && r.panics.count != null) { out.push(bdg(r.panics.count ? r.panics.count + ' panic-full' + (r.panics.last ? ' (dernier ' + r.panics.last + ')' : '') : 'Aucun panic-full', r.panics.count ? 'r' : 'g')); if (r.panics.count && !T.dp.has('重启/主板问题')) { T.dp.add('重启/主板问题'); auto.push('Reboot / panic-full'); } }
-  if (r.fmip != null) { out.push(bdg(r.fmip ? 'Localiser activé' + (r.fmAccount ? ' (' + r.fmAccount + ')' : '') : 'Localiser désactivé', r.fmip ? 'r' : 'g')); if (r.fmip && !T.idl && T.x.map.idl != null && !String(T.row[T.x.map.idl] || '').trim()) { T.idl = '有id'; auto.push('ID'); } }
-  if (r.mdm != null) out.push(bdg(r.mdm ? 'MDM / profil de gestion' : 'Pas de MDM', r.mdm ? 'o' : 'g'));
-  if (r.supervised != null) out.push(bdg(r.supervised ? 'Supervisé' : 'Non supervisé', r.supervised ? 'o' : 'g'));
-  if (r.profiles && r.profiles.length) out.push(bdg('Profils : ' + r.profiles.join(', '), 'o'));
-  if (r.kind === 'apple') out.push(bdg(r.simlock == null ? 'Simlock : non lisible' : r.simlock ? 'Simlock' : 'Pas de simlock', r.simlock == null ? 'n' : r.simlock ? 'r' : 'g'));
-  if (r.kind === 'android') { const d = DEVLAST || {}; if (d.model || r.model) out.push(bdg(d.model || r.model, 'n')); if (d.csc) out.push(bdg('Région ' + d.csc, 'n')); if (r.imei) out.push(bdg('IMEI ' + r.imei, 'n')); }
-  if (r.activation) out.push(bdg(r.activation === 'Activated' ? 'Activé' : 'Non activé', 'n'));
-  $('#diagOut').innerHTML = out.join(' ') + (r.notes && r.notes.length ? '<div class="mut" style="margin-top:6px">' + esc(r.notes.join(' ')) + '</div>' : '') + (auto.length ? '<div class="mut" style="margin-top:6px">Coché automatiquement : ' + esc(auto.join(', ')) + ' (modifiable).</div>' : '');
-  segRender(); renderGroups();
-};
+  box.innerHTML = (out.join(' ') || '<span class="mut">Rien de lisible par le câble.</span>') + '<div class="mut" style="margin-top:6px">Ces résultats remplissent tout seuls les lignes marquées « auto » à l’étape 2 (tu peux les changer). Le reste se teste à la main.</div>';
+}
 
-/* ---------- tests on the phone itself (QR → page served by the reader on the local network) ---------- */
+/* ---------- step 2 helper: screen / touch / speaker on the phone itself (QR) ---------- */
 $('#bMob').onclick = async () => {
-  if (!T.row) return msg('Choisis d’abord le code du téléphone.', 'warn');
+  if (!T.row) return;
   const box = $('#qrMob'); if (box.style.display !== 'none') { box.style.display = 'none'; return; }
   let r = null; try { r = await (await fetch(API + '/mobile-url?c=' + encodeURIComponent(codeOf(T.row)), { cache: 'no-store', signal: AbortSignal.timeout(6000) })).json(); } catch {}
   if (!r || !r.url) return msg(r ? r.message : 'Le lecteur ne répond pas : lance « Lancer tests appareils.bat ».', 'warn');
   const q = new QRLIB.QRCode(-1, QRLIB.L.M); q.addData(r.url); q.make(); const n = q.getModuleCount(), m = 4; let p = '';
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p += `M${x + m} ${y + m}h1v1h-1z`;
-  box.innerHTML = `<svg viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" style="width:200px;height:200px;background:#fff"><path d="${p}"/></svg><div class="mut" style="max-width:420px">Scanne avec l’appareil photo du téléphone (connecté au même Wi-Fi que le PC). Fais les tests (écran, tactile, haut-parleur ; caméras, micro, vibreur et Face ID avec les applis du téléphone), puis « Envoyer au PC » : les HS se cochent ici tout seuls.<br>Adresse : ${esc(r.url.replace(/t=[^&]+/, 't=…'))}<br>Si le téléphone n’ouvre pas la page : sur ce PC, PowerShell en administrateur, une seule fois :<br><code style="user-select:all">New-NetFirewallRule -DisplayName "Colis retour tests mobile" -Direction Inbound -Protocol TCP -LocalPort 41991 -Action Allow -Profile Private</code></div>`;
+  box.innerHTML = `<svg viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" style="width:180px;height:180px;background:#fff"><path d="${p}"/></svg><div class="mut" style="max-width:440px">Scanne avec l’appareil photo du téléphone (même Wi-Fi que le PC). Il affiche les couleurs d’écran, la grille tactile et un son ; ses OK / HS remplissent les lignes ici tout seuls.<br>Si la page ne s’ouvre pas : PowerShell en administrateur, une seule fois :<br><code style="user-select:all">New-NetFirewallRule -DisplayName "Colis retour tests mobile" -Direction Inbound -Protocol TCP -LocalPort 41991 -Action Allow -Profile Private</code></div>`;
   box.style.display = 'flex'; T.mobileAt = Date.now() - 1000;
 };
 async function mobPoll() {
@@ -1719,9 +1825,9 @@ async function mobPoll() {
     try {
       const r = await (await fetch(API + '/mobile-result', { cache: 'no-store', signal: AbortSignal.timeout(4000) })).json();
       if (r && r.at > T.mobileAt && r.code === codeOf(T.row)) {
-        T.mobileAt = r.at; (r.defects || []).forEach(z => T.dp.add(z)); if (r.defects && r.defects.length) T.ras = false;
+        T.mobileAt = r.at; (r.defects || []).forEach(z => T.res[z] = 'hs'); (r.ok || []).forEach(z => { if (T.res[z] !== 'hs') T.res[z] = 'ok'; });
         if (r.note && !$('#note').value.includes(r.note)) $('#note').value = [$('#note').value, r.note].filter(Boolean).join(' ');
-        renderGroups(); msg('Tests du téléphone reçus : ' + ((r.defects || []).map(z => ZH2FR.get(z) || z).join(', ') || 'tout OK') + '.', 'ok');
+        renderChecks(); msg('Tests du téléphone reçus : ' + ((r.defects || []).map(z => ALLZ.get(z) || z).join(', ') || 'tout OK') + '.', 'ok');
       }
     } catch {}
   }
@@ -1729,10 +1835,10 @@ async function mobPoll() {
 }
 mobPoll();
 
-/* ---------- finish: copy for the WPS ---------- */
+/* ---------- step 4: copy for the WPS ---------- */
 function record() {
   const r = T.row, c = codeOf(r), mp = T.x.map;
-  const e = { code: c, row: r._r, sku: mp.sku != null ? String(r[mp.sku] ?? '') : '', imei: mp.imei != null ? String(r[mp.imei] ?? '').replace(/^'+/, '') : '', dp: [...T.dp], ras: T.ras, note: $('#note').value.trim(), idl: T.idl, pw: T.pw, bat: T.bat, result: mergedDp(), at: Date.now(), copied: false, line: false };
+  const e = { code: c, row: r._r, sku: mp.sku != null ? String(r[mp.sku] ?? '') : '', imei: mp.imei != null ? String(r[mp.imei] ?? '').replace(/^'+/, '') : '', res: { ...T.res }, app: [...T.app], note: $('#note').value.trim(), idl: T.idl, pw: T.pw, bat: T.bat, result: mergedDp(), at: Date.now(), copied: false };
   DB.list = DB.list.filter(x => x.code !== c); DB.list.push(e); saveAll(); renderList(); return e;
 }
 function fullLine(e) {
@@ -1743,17 +1849,19 @@ function fullLine(e) {
   for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
   return Array.from(a, v => String(v ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t');
 }
-const dpCell = row => colName(T.x.map.dp) + row;
+const left = () => items().flatMap(g => g.items).filter(o => !T.res[o.z] && !o.opt).length;
+const askLeft = () => { const n = left(); return !n || confirm(n + ' test' + (n > 1 ? 's' : '') + ' pas encore fait' + (n > 1 ? 's' : '') + ' (ni OK ni HS). Terminer quand même ?'); };
 $('#bDone').onclick = async () => {
   if (!T.row) return; if (T.x.map.dp == null) return msg('Pas de colonne « 检测出的问题详情 » : clique « Corriger » en haut pour la choisir.', 'err');
+  if (!askLeft()) return;
   const e = record();
-  if (await copyText(e.result)) { e.copied = true; saveAll(); renderList(); msg(`Test de ${e.code} copié : dans le WPS, clique sur la case ${colName(T.x.map.dp)} de la LIGNE ${e.row} (case ${dpCell(e.row)}) puis Ctrl+V.` + (e.result ? '' : '\n(Texte vide : rien à signaler.)'), 'ok'); }
+  if (await copyText(e.result)) { e.copied = true; saveAll(); renderList(); msg(`Test de ${e.code} copié : dans le WPS, clique sur la case ${colName(T.x.map.dp)} de la LIGNE ${e.row} (case ${colName(T.x.map.dp)}${e.row}) puis Ctrl+V.` + (e.result ? '' : '\n(Texte vide : rien à signaler.)'), 'ok'); }
   else msg('La copie n’a pas marché. Réessaie.', 'err');
   $('#bNext').focus();
 };
 $('#bLine').onclick = async () => {
-  if (!T.row) return; const e = record();
-  if (await copyText(fullLine(e))) { e.copied = true; e.line = true; saveAll(); renderList(); msg(`Ligne de ${e.code} copiée : dans le WPS, clique sur la case A de la LIGNE ${e.row} puis Ctrl+V.`, 'ok'); }
+  if (!T.row || !askLeft()) return; const e = record();
+  if (await copyText(fullLine(e))) { e.copied = true; saveAll(); renderList(); msg(`Ligne de ${e.code} copiée : dans le WPS, clique sur la case A de la LIGNE ${e.row} puis Ctrl+V.`, 'ok'); }
   else msg('La copie n’a pas marché. Réessaie.', 'err');
 };
 $('#bNext').onclick = () => {
@@ -1769,11 +1877,11 @@ function renderList() {
 }
 $('#list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return; const e = DB.list.find(x => x.code === b.dataset.c); if (!e) return;
-  if (b.classList.contains('cp')) { if (await copyText(e.result)) { e.copied = true; saveAll(); renderList(); msg(`Test de ${e.code} copié : case ${T.x && T.x.map.dp != null ? dpCell(e.row) : '检测出的问题详情 de la ligne ' + e.row} puis Ctrl+V.`, 'ok'); } }
+  if (b.classList.contains('cp')) { if (await copyText(e.result)) { e.copied = true; saveAll(); renderList(); msg(`Test de ${e.code} copié : case ${T.x && T.x.map.dp != null ? colName(T.x.map.dp) + e.row : '检测出的问题详情 de la ligne ' + e.row} puis Ctrl+V.`, 'ok'); } }
   else if (b.classList.contains('md')) { const r = T.x && T.x.rows.find(a => a._r === e.row && codeOf(a) === e.code); if (!r) return msg('Ouvre d’abord l’Excel de cette entreprise.', 'warn'); choose(r, e); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   else if (b.classList.contains('dl') && confirm('Supprimer le test de ' + e.code + ' de l’historique ?' + (e.copied ? '\nS’il est déjà collé dans le WPS, corrige aussi la case là-bas.' : ''))) { DB.list = DB.list.filter(x => x !== e); saveAll(); renderList(); }
 });
-renderGroups(); renderList();
+clearSel(); renderList();
 }
 
 </script>

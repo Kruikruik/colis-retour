@@ -490,15 +490,15 @@ button.go{background:#1f5eff;color:#fff;border-color:#1f5eff}button.ok.on{backgr
 <div class="r"><button class="go" style="width:100%;padding:15px" onclick="send()">Envoyer au PC</button></div><p id="st" class="m"></p></main>
 <div id="full"><p>touche pour la couleur suivante</p></div><div id="grid"></div>
 <script>
-const q=new URLSearchParams(location.search),HS=new Set();document.getElementById('code').textContent=q.get('c')||'?';
+const q=new URLSearchParams(location.search),HS=new Set(),OK=new Set();document.getElementById('code').textContent=q.get('c')||'?';
 document.querySelectorAll('[data-k]').forEach(r=>{r.innerHTML='<span style="align-self:center;min-width:120px">'+r.dataset.n+'</span><button class="ok">OK</button><button class="hs">HS</button>';
- r.onclick=e=>{const b=e.target.closest('button');if(!b)return;r.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');if(b.classList.contains('hs'))HS.add(r.dataset.k);else HS.delete(r.dataset.k);};});
+ r.onclick=e=>{const b=e.target.closest('button');if(!b)return;r.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');if(b.classList.contains('hs')){HS.add(r.dataset.k);OK.delete(r.dataset.k);}else{OK.add(r.dataset.k);HS.delete(r.dataset.k);}};});
 function colors(){const f=document.getElementById('full'),c=['#fff','#000','#f00','#0f0','#00f'];let i=0;f.style.background=c[0];f.style.display='block';f.onclick=()=>{i++;if(i>=c.length){f.style.display='none';return;}f.style.background=c[i];};}
 function grid(){const g=document.getElementById('grid'),W=innerWidth,H=innerHeight,cw=W/6,ch=H/12;g.innerHTML='';for(let y=0;y<12;y++)for(let x=0;x<6;x++){const d=document.createElement('div');d.style.cssText=`left:${x*cw}px;top:${y*ch}px;width:${cw}px;height:${ch}px`;g.appendChild(d);}
  g.style.display='block';let n=0;const hit=(X,Y)=>{const el=document.elementFromPoint(X,Y);if(el&&el.parentNode===g&&!el.classList.contains('on')){el.classList.add('on');if(++n>=72)setTimeout(()=>g.style.display='none',300);}};
  g.ontouchmove=e=>{e.preventDefault();for(const t of e.touches)hit(t.clientX,t.clientY);};g.ontouchstart=g.ontouchmove;g.onmousemove=e=>e.buttons&&hit(e.clientX,e.clientY);g.ondblclick=()=>g.style.display='none';}
 function tone(){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),gg=a.createGain();o.frequency.value=660;gg.gain.value=.3;o.connect(gg).connect(a.destination);o.start();setTimeout(()=>{o.frequency.value=880},500);setTimeout(()=>o.stop(),1200);}catch(e){}}
-async function send(){const s=document.getElementById('st');try{const r=await fetch('/mobile-result?t='+encodeURIComponent(q.get('t')||''),{method:'POST',body:JSON.stringify({code:q.get('c'),defects:[...HS],note:document.getElementById('note').value})});s.textContent=r.ok?'Envoyé au PC ✓':'Refusé par le PC';}catch(e){s.textContent='Le PC ne répond pas';}}
+async function send(){const s=document.getElementById('st');try{const r=await fetch('/mobile-result?t='+encodeURIComponent(q.get('t')||''),{method:'POST',body:JSON.stringify({code:q.get('c'),defects:[...HS],ok:[...OK],note:document.getElementById('note').value})});s.textContent=r.ok?'Envoyé au PC ✓':'Refusé par le PC';}catch(e){s.textContent='Le PC ne répond pas';}}
 </script></body></html>
 '@
 
@@ -518,7 +518,7 @@ function Serve-Mobile($client) {
     if ($parts[0] -eq 'GET' -and $path -like '/test-mobile*') { Send-Raw $client '200 OK' 'text/html; charset=utf-8' $MobileHtml; return }
     if ($parts[0] -eq 'POST' -and $path -like '/mobile-result*') {
       $j = $null; try { $j = $body | ConvertFrom-Json } catch {}
-      if ($j) { $script:Mobile = [ordered]@{ at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); code = [string]$j.code; defects = @($j.defects | ForEach-Object { [string]$_ }); note = [string]$j.note }; Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Tests du téléphone reçus pour ' + $j.code) -ForegroundColor Green }
+      if ($j) { $script:Mobile = [ordered]@{ at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); code = [string]$j.code; defects = @($j.defects | ForEach-Object { [string]$_ }); ok = @($j.ok | ForEach-Object { [string]$_ }); note = [string]$j.note }; Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Tests du téléphone reçus pour ' + $j.code) -ForegroundColor Green }
       Send-Raw $client '200 OK' 'application/json' '{"ok":true}'; return
     }
     Send-Raw $client '404 Not Found' 'text/plain' ''
