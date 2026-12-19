@@ -102,6 +102,39 @@ td.sku{white-space:normal}
 .step{font-size:17px;font-weight:700;margin:18px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .step .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-size:14px}
 .okt{color:var(--ok);font-weight:700;font-size:13px}
+.cg{font-weight:700;margin:14px 0 4px;color:var(--ink)}
+.ck{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid #eaecf0;border-radius:8px;margin:4px 0;background:#fff}
+.ck.ok{background:#f0fdf4;border-color:#abefc6}.ck.hs{background:#fef3f2;border-color:#fecdca}
+.ckl{min-width:0}.ckl .mut{font-size:12px}
+.ckb{display:flex;gap:6px;flex:none}.ckb button{padding:7px 14px}
+.ckb button[data-v=ok].on{background:#12805c;border-color:#12805c;color:#fff}.ckb button[data-v=hs].on{background:#c4321c;border-color:#c4321c;color:#fff}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;vertical-align:1px}
+.tag.a{background:#e0eaff;color:#1f5eff}.tag.o{background:#fef0c7;color:#93370d}
+.step{font-size:17px;font-weight:700;margin:18px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-size:14px}
+.okt{color:var(--ok);font-weight:700;font-size:13px}
+.cg{font-weight:700;margin:14px 0 4px;color:var(--ink)}
+.ck{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid #eaecf0;border-radius:8px;margin:4px 0;background:#fff}
+.ck.ok{background:#f0fdf4;border-color:#abefc6}.ck.hs{background:#fef3f2;border-color:#fecdca}
+.ckl{min-width:0}.ckl .mut{font-size:12px}
+.ckb{display:flex;gap:6px;flex:none}.ckb button{padding:7px 14px}
+.ckb button[data-v=ok].on{background:#12805c;border-color:#12805c;color:#fff}.ckb button[data-v=hs].on{background:#c4321c;border-color:#c4321c;color:#fff}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;vertical-align:1px}
+.tag.a{background:#e0eaff;color:#1f5eff}.tag.o{background:#fef0c7;color:#93370d}
+.step{font-size:17px;font-weight:700;margin:18px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-size:14px}
+.okt{color:var(--ok);font-weight:700;font-size:13px}
+.cg{font-weight:700;margin:14px 0 4px;color:var(--ink)}
+.ck{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid #eaecf0;border-radius:8px;margin:4px 0;background:#fff}
+.ck.ok{background:#f0fdf4;border-color:#abefc6}.ck.hs{background:#fef3f2;border-color:#fecdca}
+.ckl{min-width:0}.ckl .mut{font-size:12px}
+.ckb{display:flex;gap:6px;flex:none}.ckb button{padding:7px 14px}
+.ckb button[data-v=ok].on{background:#12805c;border-color:#12805c;color:#fff}.ckb button[data-v=hs].on{background:#c4321c;border-color:#c4321c;color:#fff}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;vertical-align:1px}
+.tag.a{background:#e0eaff;color:#1f5eff}.tag.o{background:#fef0c7;color:#93370d}
+.step{font-size:17px;font-weight:700;margin:18px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-size:14px}
+.okt{color:var(--ok);font-weight:700;font-size:13px}
 </style></head><body>
 <main>
 <h1>Test appareils</h1>
@@ -157,7 +190,7 @@ td.sku{white-space:normal}
 
 <div class="card">
   <b>Téléphones testés</b> <span class="mut">— sur ce PC, pour cette entreprise</span>
-  <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Code</th><th>SKU</th><th>IMEI</th><th>Ligne</th><th>Résultat</th><th>Copié</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+  <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Code colis</th><th>SKU</th><th>IMEI</th><th>Ligne</th><th>Résultat</th><th>Copié</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
 </div>
 </main>
 <script>/*!
@@ -1894,6 +1927,159 @@ $('#list').addEventListener('click', async ev => {
 });
 clearSel(); renderList();
 }
+
+</script>
+<script>
+/* ---------- Français / 中文 : bouton en haut à droite, retenu sur ce PC. Traduit l'écran sans toucher aux données ni à l'Excel. ---------- */
+(function () {
+const D = {
+  // commun
+  'Glisse ici l\'Excel à jour de l\'entreprise': '把公司最新的 Excel 拖到这里',
+  '(ou clique pour le choisir) — le logiciel trouve tout seul la feuille des retours et ses colonnes': '（或点击选择）— 软件会自动找到退货表和各列',
+  'Corriger': '修改', 'Code': '密码', 'Code colis': '编码', 'ID': 'ID', 'SKU': '型号 SKU', 'IMEI': 'IMEI', 'OK': '正常', 'HS': '坏',
+  'Rien pour l’instant.': '暂无记录。', 'Copié': '已复制', 'Imprimé': '已打印', 'Suivi': '单号', 'Ligne': '行', 'Résultat': '结果',
+  'Copier': '复制', 'Modifier': '修改', 'Supprimer': '删除', 'Autre…': '其他…', 'Date': '日期', 'Batterie': '电池',
+  'Appareil branché': '已连接的设备', 'Aucun iPhone branché.': '没有连接 iPhone。', 'Lecture de l’appareil…': '正在读取设备…',
+  'Déverrouille l’iPhone et appuie sur « Faire confiance ».': '请解锁 iPhone 并点“信任”。', 'Déverrouille l’appareil et appuie sur « Faire confiance ».': '请解锁设备并点“信任”。',
+  'Aucun appareil branché (ou lecteur pas lancé).': '没有连接设备（或读取程序没有启动）。',
+  'Entreprise de l\'Excel ouvert : colle la ligne dans SON WPS': '当前 Excel 的公司：请粘贴到该公司的 WPS',
+  // enregistrement
+  'Enregistrement colis retour': '退货包裹登记', 'Code du colis': '包裹编码', 'Clique « Nouveau »': '点“新建”', 'Nouveau': '新建',
+  'N° de suivi': '物流单号', 'IMEI / SN': 'IMEI / 序列号', '(ou n° de suivi)': '（或物流单号）', 'N° de commande': '订单号', '2e n° DHL': '第二个 DHL 单号', '(si besoin)': '（需要时）',
+  'Allumage': '开机', 'Ne s\'allume pas': '不开机', 'Charge': '充电', 'Ne charge pas': '不充电', 'Redémarrage': '重启', 'Redémarre tout seul': '自动重启',
+  'Apparence': '外观', 'Écran rayé': '屏幕划痕', 'Vitre arrière rayée': '后玻璃划痕', 'Écran fissuré': '屏幕碎', 'Bloc écran': '屏幕坏', 'Vitre arrière fissurée': '后玻璃碎', 'Coque rayée': '壳花',
+  'Transporteur': '物流公司', 'Date de réception': '签收日期', 'Imprimer l\'étiquette': '打印标签', 'Imprimer l’étiquette': '打印标签', 'Enregistrer la modification': '保存修改',
+  'Copier la ligne pour le WPS': '复制这一行到 WPS', 'Réimprimer la dernière': '重新打印上一张', 'Réimprime la dernière étiquette, même code': '重新打印上一张标签，编码不变',
+  '1. Infos': '1. 信息', '2. Étiquette imprimée': '2. 已打印标签', '3. Ligne copiée': '3. 已复制这一行',
+  'Étiquette': '标签', '— coche ce qui doit être imprimé (retenu sur ce PC)': '— 勾选要打印的内容（本电脑记住）', 'Code entreprise': '公司编码',
+  'Code-barres (IMEI, sinon suivi)': '条形码（IMEI，没有就用单号）', 'Numéro sous le code-barres': '条形码下面的号码', 'N° de suivi en texte': '单号文字', 'Étiquettes par colis': '每个包裹的标签数',
+  '(téléphone + boîte)': '（手机 + 盒子）', 'Aperçu :': '预览：', 'Enregistrés depuis le dernier Excel glissé': '自上次拖入 Excel 以来登记的', 'Copier toutes les lignes': '复制所有行',
+  'Les codes imprimés ici sont retenus sur ce PC : « Nouveau » ne les redonne jamais, même si l\'Excel n\'est pas encore à jour.': '这里打印过的编码本电脑会记住：即使 Excel 还没更新，“新建”也不会重复给出。',
+  'Tape par ex. s22 128 black, puis choisis dans la liste': '例如输入 s22 128 black，然后在列表里选', 'Rempli tout seul quand il est retrouvé': '找到时自动填写',
+  'Raccourci : F2': '快捷键：F2', 'Raccourci : Ctrl+Entrée': '快捷键：Ctrl+回车',
+  'Wi-Fi mis sur les iPhone par « Passer la configuration »': '“跳过设置”时给 iPhone 连接的 Wi-Fi', '(vide = le Wi-Fi de ce PC)': '（空 = 本电脑的 Wi-Fi）',
+  'Nom du Wi-Fi': 'Wi-Fi 名称', 'Mot de passe': '密码', 'Trouvé sur ce PC (caché)': '已在本电脑找到（隐藏）',
+  'QR de configuration Samsung / Android': '三星 / 安卓设置二维码', 'Passer la configuration': '跳过设置', 'Passer la configuration (QR)': '跳过设置（二维码）', 'Non activé': '未激活', 'Localiser activé': '“查找”已开启', 'Localiser désactivé': '“查找”已关闭',
+  'Configurer un Samsung / Android remis à zéro': '设置已恢复出厂的三星 / 安卓', '(méthode officielle Google « Android Enterprise »)': '（谷歌官方“Android Enterprise”方法）',
+  'Sur l’écran de bienvenue, tape': '在欢迎界面，在同一个位置点', '6 fois': '6 次', 'au même endroit : le lecteur de QR s’ouvre.': '：会打开二维码扫描。', 'Scanne ce QR.': '扫描这个二维码。',
+  'Le téléphone se connecte au Wi-Fi': '手机会连接 Wi-Fi', ', installe l’appli Test DPC de Google et saute la langue, le compte Google, le compte Samsung et la pub. Il reste 2-3 « Accepter ».': '，安装谷歌的 Test DPC 应用，并跳过语言、谷歌账号、三星账号和广告。只剩 2-3 次“接受”。',
+  'IMEI lu sur l’appareil branché.': '已从连接的设备读取 IMEI。', 'IMEI lu sur le téléphone branché.': '已从连接的手机读取 IMEI。', 'SKU repris de la commande de cet IMEI.': '型号取自这个 IMEI 的订单。',
+  '« Localiser » est activé : ID coché.': '“查找”已开启：已勾选 ID。', 'La copie n’a pas marché. Réessaie.': '复制失败，请重试。', 'Je n’arrive pas à calculer le code suivant.': '无法计算下一个编码。',
+  'Il faut au moins la colonne du code et celle du n° de suivi.': '至少需要编码列和物流单号列。', 'Enregistrer pour cette entreprise': '为这家公司保存', 'Revenir à l’automatique': '恢复自动',
+  // test appareils
+  'Test appareils': '设备检测', 'Code entreprise à tester': '要检测的公司编码', 'pas encore testés en premier': '未检测的排在前面',
+  'Tape la fin du code (46-052, 052) ou scanne l’étiquette DYMO (code ou IMEI)': '输入编码末尾（46-052、052）或扫描 DYMO 标签（编码或 IMEI）',
+  'Lu tout seul par le câble': '通过数据线自动读取', 'À tester à la main': '手动检测', 'Pour chaque ligne :': '每一行：', 'si ça marche,': '能用，', 'si c’est en panne. Sous chaque ligne : comment tester.': '坏了。每行下面写了怎么测。',
+  'Écran / tactile / son sur le téléphone (QR)': '在手机上测屏幕 / 触摸 / 声音（二维码）', 'Tout le reste OK': '其余全部正常', 'Apparence oubliée à l’enregistrement': '登记时漏记的外观', '(seulement si besoin)': '（需要时）',
+  'Cases vides de l’Excel que le test peut remplir :': 'Excel 中检测可以填写的空格：', 'Résultat pour le WPS': 'WPS 结果', 'Note libre': '备注', 'Si tout est OK': '全部正常时',
+  'écrire « 正常 »': '写“正常”', 'laisser la case vide': '留空', 'Texte pour 检测出的问题详情': '“检测出的问题详情”的内容', '(vide)': '（空）',
+  'En gris : déjà noté dans l’Excel (gardé). En gras : ajouté par ce test (les lignes HS).': '灰色：Excel 里已有（保留）。粗体：本次检测新增（坏的行）。',
+  'Terminer le test et copier pour le WPS': '完成检测并复制到 WPS', 'Copier la ligne complète pour le WPS': '复制整行到 WPS', 'Téléphone suivant': '下一台手机',
+  'Téléphones testés': '已检测的手机', '— sur ce PC, pour cette entreprise': '— 本电脑，这家公司', 'déjà noté à l’enregistrement': '登记时已记', 'si le modèle en a': '如果有这个功能', 'auto': '自动',
+  'optionnel, ajoutée à la suite (en chinois si possible)': '可选，加在后面（尽量用中文）', 'ex. 87% (rempli par le câble sur iPhone)': '例如 87%（iPhone 通过数据线自动填写）',
+  'Le téléphone branché n’est pas celui de ce code (voir plus haut).': '连接的手机不是这个编码的手机（见上面）。',
+  'Branche le téléphone : ce qui se lit par le câble se remplit tout seul. Sinon, passe directement à l’étape 2.': '连接手机：能通过数据线读取的会自动填写。否则直接进入第 2 步。',
+  'Ces résultats remplissent tout seuls les lignes marquées « auto » à l’étape 2 (tu peux les changer). Le reste se teste à la main.': '这些结果会自动填写第 2 步中标“自动”的行（可以修改）。其余手动检测。',
+  'Lecture du téléphone… (jusqu’à 1 min)': '正在读取手机…（最多 1 分钟）', 'Rien de lisible par le câble.': '数据线读不到信息。', 'Réessayer': '重试',
+  'Batterie et carte mère': '电池和主板', 'Batterie (santé ≥ 80 %)': '电池（健康度 ≥ 80%）', 'Pas de redémarrage tout seul (panic-full)': '不会自动重启（panic-full）',
+  'Écran': '屏幕', 'Pas de tache ni pixel mort': '没有斑点或坏点', 'Pas d’écran marqué (burn-in)': '没有烧屏', 'Tactile partout': '触摸全部正常', 'Écran d’origine': '原装屏幕', 'True Tone présent': '有原彩显示',
+  'Biométrie': '生物识别', 'Face ID': '面容 ID', 'Empreinte / Touch ID': '指纹 / Touch ID', 'Caméras': '摄像头', 'Caméra arrière': '后摄像头', 'Caméra avant': '前摄像头',
+  'Zoom / stabilisation (pas de tremblement)': '变焦 / 防抖（不抖动）', 'Flash / lampe': '闪光灯 / 手电筒', 'Pas de poussière ni flou': '没有进灰或模糊', 'Audio': '声音',
+  'Haut-parleur': '扬声器', 'Écouteur d’appel': '听筒', 'Micro': '麦克风', 'Connectivité et charge': '连接和充电', 'Wi-Fi / Bluetooth': 'Wi-Fi / 蓝牙', 'Réseau / carte SIM': '信号 / SIM 卡',
+  'Charge au câble': '有线充电', 'Charge sans fil': '无线充电', 'NFC': 'NFC', 'Physique': '物理', 'Boutons (volume, marche, silencieux)': '按键（音量、开机、静音）', 'Vibreur': '振动', 'Pas d’oxydation': '没有进水',
+  'Réglages > Batterie > État de la batterie': '设置 > 电池 > 电池健康', 'Appli Samsung Members > Diagnostic > Batterie': 'Samsung Members 应用 > 诊断 > 电池',
+  'Réglages > Confidentialité > Analyse > données : pas de « panic-full »': '设置 > 隐私 > 分析 > 数据：没有“panic-full”', 'Le téléphone ne redémarre pas tout seul pendant le test': '检测时手机不会自动重启',
+  'Couleurs unies (page QR)': '纯色测试（二维码页面）', 'Fond gris / blanc (page QR)': '灰色 / 白色背景（二维码页面）', 'Grille tactile (page QR)': '触摸格子（二维码页面）',
+  'Réglages > Général > Informations : pas de « pièce inconnue »': '设置 > 通用 > 关于本机：没有“未知部件”', 'Couleurs / luminosité normales, pas de décalage': '颜色 / 亮度正常，没有偏色',
+  'Centre de contrôle > appui long luminosité': '控制中心 > 长按亮度', 'Réglages > Face ID : enregistrer un visage': '设置 > 面容 ID：录入面容', 'Réglages > Touch ID (bouton Home)': '设置 > Touch ID（Home 键）',
+  'Paramètres > Biométrie > Empreintes': '设置 > 生物识别 > 指纹', 'Appli Appareil photo, toutes les focales': '相机应用，所有焦段', 'Appli Appareil photo, selfie': '相机应用，自拍',
+  'Zoom x2 / x5 en vidéo': '录像时变焦 x2 / x5', 'Zoom en vidéo': '录像时变焦', 'Centre de contrôle > lampe': '控制中心 > 手电筒', 'Volet rapide > lampe': '快捷面板 > 手电筒', 'Photo d’un mur blanc': '拍一面白墙',
+  'Son (page QR) ou sonnerie': '声音（二维码页面）或铃声', 'Mémo vocal écouté contre l’oreille': '贴耳听语音备忘录', 'Mémo vocal : enregistrer puis réécouter': '语音备忘录：录音后回放',
+  'Se connecte au Wi-Fi': '能连接 Wi-Fi', 'Carte SIM de test : barres de réseau': '测试 SIM 卡：有信号', 'L’éclair de charge apparaît': '出现充电标志', 'Chargeur induction': '无线充电器',
+  'Badge ou carte sans contact': '门禁卡或非接触卡', 'Appuyer sur chaque bouton': '每个按键都按一下', 'Bouton silencieux': '静音键', 'Tiroir SIM : pastille pas rouge': 'SIM 卡托：防水标签不是红色'
+};
+const R = [
+  [/ \(si présent\)$/, '（如果有）'], [/^\*#0\*# > Sensor \/ boutons$/, '*#0*# > Sensor / 按键'],
+  [/IMEI lu sur l’appareil branché\./g, '已从连接的设备读取 IMEI。'], [/IMEI lu sur le téléphone branché\./g, '已从连接的手机读取 IMEI。'],
+  [/IMEI 2 \(c’est celui que l’Excel connaît\) lu sur l’appareil branché\./g, '已读取 IMEI 2（Excel 里登记的是这个）。'], [/N° de série( \(c’est lui que l’Excel connaît\))? lu sur l’appareil branché\./g, '已从连接的设备读取序列号。'],
+  [/SKU repris de la commande de cet IMEI\./g, '型号取自这个 IMEI 的订单。'], [/« Localiser » est activé : ID coché\./g, '“查找”已开启：已勾选 ID。'],
+  [/Grade (\w) d’après la commande : vérifie que c’est bien marqué \w sur la boîte\./g, '订单上是 $1 级：请确认盒子上也写着 $1。'],
+  [/SKU choisi d’après la couleur de l’appareil \(([^)]+)\) : vérifie-le\./g, '根据设备颜色（$1）选择了型号：请核对。'],
+  [/Attention : l’IMEI tapé \((\S+)\) n’est pas celui de l’(?:appareil|téléphone) branché \((\S+)\)\./g, '注意：输入的 IMEI（$1）不是连接设备的 IMEI（$2）。'],
+  [/Aucun SKU « (.+?) » dans l’Excel : tape-le( \(Nouveau SKU\))?\./g, 'Excel 里没有“$1”的型号：请手动输入。'],
+  [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
+  [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
+  [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
+  [/IMEI non lu : tape \*#06# sur le téléphone et scanne-le, ou scanne la boîte\./, 'IMEI 未读取：在手机上输入 *#06# 后扫描，或扫描盒子。'], [/^Mettre cet IMEI à la place$/, '换成这个 IMEI'],
+  [/ · Non activé/g, ' · 未激活'], [/^Aucun code ne correspond\.$/, '没有匹配的编码。'],
+  [/\(vide = le Wi-Fi de ce PC : « (.+?) », mot de passe trouvé\)/, '（空 = 本电脑的 Wi-Fi：“$1”，已找到密码）'],
+  [/\(Wi-Fi de ce PC : « (.+?) », mais son mot de passe n’est pas lisible : tape-le\)/, '（本电脑的 Wi-Fi：“$1”，但读不到密码：请手动输入）'],
+  [/problèmes détectés =/g, '检测问题 ='], [/(^|· )code =/g, '$1编码 ='], [/· date =/g, '· 日期 ='], [/Pas d’IMEI dans l’Excel pour ce code : vérifie à la main\./, 'Excel 里这个编码没有 IMEI：请手动核对。'],
+  [/Cet IMEI n’est pas dans l’Excel : choisis le code à la main\./, '这个 IMEI 不在 Excel 里：请手动选择编码。'],
+  [/Ce téléphone a déjà été testé dans cette session \(voir l’historique\)\./, '这台手机本次已经检测过（见记录）。'],
+  [/Sur Samsung, le câble donne seulement l’identité du téléphone : tout se teste à l’étape 2 \(code \*#0\*# dans l’appli Téléphone\)\./, '三星手机通过数据线只能读到身份信息：全部在第 2 步检测（在电话应用里输入 *#0*#）。'],
+  [/^Tests du téléphone reçus : (.+)\.$/, '已收到手机检测结果：$1。'], [/tout OK/, '全部正常'],
+  [/^Modification du test de (\S+)\.$/, '修改 $1 的检测。'], [/Tous les téléphones de l’Excel ont été testés dans cette session\./, 'Excel 里的手机本次都检测过了。'],
+  [/^Test de (\S+) copié : dans le WPS, clique sur la case (\w+) de la LIGNE (\d+) \(case (\w+)\) puis Ctrl\+V\./, '$1 的检测已复制：在 WPS 里点第 $3 行的 $2 列（单元格 $4），然后按 Ctrl+V。'],
+  [/^Ligne de (\S+) copiée : dans le WPS, clique sur la case A de la LIGNE (\d+) puis Ctrl\+V\./, '$1 的整行已复制：在 WPS 里点第 $2 行的 A 列，然后按 Ctrl+V。'],
+  [/Étiquette (\S+) imprimée et ligne déjà copiée : /, '$1 的标签已打印，这一行也已复制：'], [/^Ligne (\S+) copiée : /, '$1 这一行已复制：'],
+  [/dans le WPS, clique sur la case A de la LIGNE (\d+) \(la ligne déjà préparée pour ce colis, pas une nouvelle ligne\) puis Ctrl\+V\./, '在 WPS 里点第 $1 行的 A 列（这个包裹已经准备好的行，不是新行），然后按 Ctrl+V。'],
+  [/dans le WPS, clique sur la case de la colonne A de la première ligne vide puis Ctrl\+V\./, '在 WPS 里点第一个空行的 A 列，然后按 Ctrl+V。'],
+  [/Cet appareil est déjà revenu (\d+) fois : /, '这台设备已经退回过 $1 次：'], [/Ce n° de suivi est déjà enregistré : (\S+)\. Même colis deux fois \?/, '这个物流单号已经登记过：$1。同一个包裹登记了两次？'],
+  [/IMEI à vérifier : le dernier chiffre ne correspond pas\. Faute de frappe ou mauvais code scanné \?/, 'IMEI 需要检查：最后一位不对。打错了还是扫错了？'],
+  [/Colis déjà annoncé dans l'Excel \(ligne (\d+)\) : sa ligne sera complétée\./, 'Excel 里已有这个包裹（第 $1 行）：会补全这一行。'],
+  [/Le code (\S+) existe déjà\. Clique « Nouveau » pour en avoir un autre\./, '编码 $1 已存在。点“新建”换一个。'],
+  [/^(\d+) \/ (\d+) testés — reste (\d+)$/, '已测 $1 / $2 — 还剩 $3'], [/^(\d+) \/ (\d+) testés ✓$/, '已测 $1 / $2 ✓'],
+  [/✓ C’est bien le téléphone de (\S+)/, '✓ 确实是 $1 的手机'], [/⚠ Ce téléphone n’est PAS celui de (\S+)/, '⚠ 这台手机不是 $1 的'], [/ : c’est (\S+) \(ligne (\d+)\)/, '：是 $1（第 $2 行）'],
+  [/^Passer sur (\S+)$/, '切换到 $1'], [/^Tester (\S+)$/, '检测 $1'], [/^Trouvé dans l’Excel :/, 'Excel 里找到：'],
+  [/Noté à l’enregistrement : allumage/, '登记时记录：开机'], [/· problèmes(?! détectés)/, '· 问题'], [/· batterie/, '· 电池'], [/^LIGNE (\d+)$/, '第 $1 行'], [/^ligne (\d+)$/, '第 $1 行'],
+  [/^Batterie (\d+) %$/, '电池 $1%'], [/^(\d+) cycles$/, '$1 次循环'], [/^Aucun panic-full$/, '没有 panic-full'], [/^(\d+) panic-full/, '$1 次 panic-full'], [/^Localiser activé \(ID\)/, '“查找”已开启（ID）'], [/^Charge (\d+) %/, '电量 $1%'],
+  [/^Santé (\d+) %/, '健康度 $1%'], [/, (\d+) cycles/, '，$1 次循环'],
+  [/Excel enregistré le ([\d/]+) à ([\d:]+)/, 'Excel 保存于 $1 $2'], [/— feuille/, '— 工作表'], [/, (\d+) lignes\. Entreprise/, '，共 $1 行。公司'], [/, (\d+) téléphones\. Entreprise/, '，共 $1 台手机。公司'], [/, dernier code/, '，最后编码'],
+  [/^Colonnes :/, '列：'], [/n° de suivi =/g, '物流单号 ='], [/transporteur =/g, '物流公司 ='], [/allumage =/g, '开机 ='], [/apparence =/g, '外观 ='], [/statut =/g, '状态 ='], [/quantité =/g, '数量 ='],
+  [/ \(le dernier chiffre ne correspond pas\)/, '（最后一位不对）']
+];
+const KEY = 'djtech.lang';
+let LANG = (() => { try { return localStorage.getItem(KEY) || 'fr'; } catch { return 'fr'; } })();
+const tr = s => { const t = String(s).trim(); if (!t) return s; if (D[t] != null) return String(s).replace(t, D[t]); let o = String(s); for (const [re, rp] of R) o = o.replace(re, rp); return o; };
+const DATA = new WeakMap();   // text node → { fr, zh }
+const skip = n => { const p = n.parentElement; return !p || p.closest('script,style,textarea,input,.code,.noi18n'); };
+function doText(n) {
+  if (skip(n)) return; const v = n.nodeValue; let d = DATA.get(n);
+  if (!d || (v !== d.zh && v !== d.fr)) { d = { fr: v, zh: tr(v) }; DATA.set(n, d); }
+  const want = LANG === 'zh' ? d.zh : d.fr; if (v !== want) n.nodeValue = want;
+}
+function doAttrs(el) {
+  for (const a of ['placeholder', 'title']) {
+    if (!el.hasAttribute || !el.hasAttribute(a)) continue; const v = el.getAttribute(a), k = '_i18n_' + a; let d = el[k];
+    if (!d || (v !== d.zh && v !== d.fr)) { d = { fr: v, zh: tr(v) }; el[k] = d; }
+    const want = LANG === 'zh' ? d.zh : d.fr; if (v !== want) el.setAttribute(a, want);
+  }
+}
+function walk(root) {
+  if (root.nodeType === 3) return doText(root);
+  if (root.nodeType !== 1) return; doAttrs(root);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n;
+  while ((n = w.nextNode())) n.nodeType === 3 ? doText(n) : doAttrs(n);
+}
+let busy = false;
+const mo = new MutationObserver(list => { if (busy) return; busy = true; try { for (const m of list) { if (m.type === 'characterData') doText(m.target); else if (m.type === 'attributes') doAttrs(m.target); else m.addedNodes.forEach(walk); } } finally { busy = false; } });
+function setLang(l) {
+  LANG = l; try { localStorage.setItem(KEY, l); } catch {}
+  document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'fr'; busy = true; try { walk(document.body); } finally { busy = false; }
+  btn.textContent = l === 'zh' ? 'Français' : '中文';
+}
+const nativeConfirm = window.confirm.bind(window), nativeAlert = window.alert.bind(window);
+window.confirm = m => nativeConfirm(LANG === 'zh' ? tr(m) : m);
+window.alert = m => nativeAlert(LANG === 'zh' ? tr(m) : m);
+const btn = document.createElement('button');
+btn.type = 'button'; btn.className = 'noi18n'; btn.title = 'Français / 中文';
+btn.style.cssText = 'position:fixed;top:10px;right:10px;z-index:50;padding:6px 12px;font-weight:700;border-radius:999px';
+btn.onclick = () => setLang(LANG === 'zh' ? 'fr' : 'zh');
+document.body.appendChild(btn);
+mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title'] });
+setLang(LANG);
+})();
 
 </script>
 </body></html>
