@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>AutoTest SAV — DJTECH</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--ink:#f8fafc;--mut:#94a3b8;--acc:#3b82f6;--ok:#10b981;--bad:#ef4444;--warn:#f59e0b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100%}
+.wrap{max-width:540px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:15.5px;margin:0 0 8px}
+.sub{color:var(--mut);font-size:13px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 15px;border-radius:11px;border:1px solid var(--line);background:#283548;color:var(--ink);font:700 14.5px inherit;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-size:16.5px;padding:16px}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#042f2e}
+.btn.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.sm{width:auto;padding:8px 12px;font-size:13px;font-weight:600}
+.btn:active{transform:scale(.98)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #283548}
+.row:last-child{border-bottom:none}
+.badge{padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+.b-run{background:#1d4ed8;color:#dbeafe}
+.b-ok{background:#064e3b;color:#6ee7b7}
+.b-warn{background:#78350f;color:#fde68a}
+.b-bad{background:#7f1d1d;color:#fecaca}
+.note{font-size:12.5px;color:var(--mut);margin-top:4px}
+.tip{background:#172554;border:1px solid #1d4ed8;color:#bfdbfe;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:10px}
+.hide{display:none!important}
+.bar{height:8px;background:#334155;border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.bar>div{height:100%;background:var(--acc);width:0%;transition:width .25s}
+.quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+
+/* Manual remaining tests list */
+.mrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #283548}
+.mrow:last-child{border-bottom:none}
+.mrow .mtitle{font-weight:700;font-size:14.5px}
+.mrow .mhow{font-size:12.5px;color:var(--mut);margin-top:2px}
+.macts{display:flex;gap:6px;flex-shrink:0}
+.pill-btn{padding:7px 11px;border-radius:9px;border:1px solid var(--line);background:#162033;color:#cbd5e1;font:700 12.5px inherit;cursor:pointer}
+.pill-btn.ok-on{background:#065f46;border-color:#10b981;color:#ecfdf5}
+.pill-btn.hs-on{background:#991b1b;border-color:#ef4444;color:#fff}
+
+/* Fullscreen overlays */
+.fs{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:space-between;background:#000}
+.fs-top{padding:env(safe-area-inset-top,14px) 14px 10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.pill{background:rgba(15,23,42,.78);color:#fff;padding:6px 12px;border-radius:99px;font-size:13px;font-weight:700}
+.fs-bot{padding:12px 14px calc(env(safe-area-inset-bottom,14px) + 10px);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;background:rgba(15,23,42,.68)}
+.fs-bot button{flex:1;min-width:95px;padding:12px 10px;border-radius:10px;border:none;font:700 14px inherit;cursor:pointer}
+
+/* Touch grid */
+#touchGrid{position:fixed;inset:0;z-index:110;background:#0b1120;display:grid;touch-action:none}
+#touchGrid .cell{border:1px solid #1e293b;transition:background .08s}
+#touchGrid .cell.hit{background:#10b981;border-color:#059669}
+#touchHud{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:115;background:rgba(15,23,42,.9);border:1px solid #475569;border-radius:14px;padding:12px 16px;text-align:center;max-width:86%}
+#camVid{width:100%;flex:1;object-fit:cover;background:#000}
+.out-box{background:#0b1120;border:1px solid var(--line);border-radius:10px;padding:12px;font:700 16px ui-monospace,Consolas,monospace;color:#fde68a;word-break:break-word;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AutoTest SAV — DJTECH</h1>
+  <p class="sub" id="envInfo">Prêt — phase auto puis liste des tests manuels restants</p>
+
+  <!-- ÉTAPE 0 : DÉMARRAGE -->
+  <div id="vStart" class="card">
+    <button id="bStart" class="btn pri">▶ 1. LANCER L'AUTO-TEST (1 CLIC)</button>
+    <p class="note" style="margin-top:8px">
+      Teste d'abord <b>tout ce qui est 100 % automatique</b> (fréquence écran 60/120 Hz, capteurs gyro/accel, Wi-Fi, vibreur/batterie Android, boucle micro+HP si HTTPS), puis affiche exactement <b>la liste des tests manuels qu'il reste à faire</b>.
+    </p>
+  </div>
+
+  <!-- ÉTAPE 1 : PHASE 100% AUTO -->
+  <div id="vAuto" class="card hide">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b id="autoTitle">Phase 1 · Auto-test en cours…</b>
+      <span id="autoPct" class="badge b-run">0 %</span>
+    </div>
+    <div class="bar"><div id="autoBar"></div></div>
+    <div id="autoRows" style="margin-top:8px"></div>
+  </div>
+
+  <!-- ÉTAPE 2 : TESTS MANUELS RESTANTS -->
+  <div id="vManual" class="hide">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <h2>Phase 1 · Déjà testé en automatique</h2>
+        <button id="bRerunAuto" class="btn sm">Relancer</button>
+      </div>
+      <div id="autoSummary"></div>
+    </div>
+
+    <div class="card">
+      <h2>Phase 2 · Tests manuels qu'il reste à faire</h2>
+      <div id="osTip" class="tip"></div>
+      <div class="quick-grid">
+        <button id="bRunColors" class="btn sm" style="width:100%">🎨 Couleurs écran</button>
+        <button id="bRunTouch" class="btn sm" style="width:100%">👆 Grille tactile</button>
+        <button id="bRunBip" class="btn sm" style="width:100%">🔊 2 bips HP</button>
+        <button id="bRunCams" class="btn sm hide" style="width:100%">📷 Ouvrir caméras</button>
+      </div>
+      <p class="note" style="margin-bottom:8px">Coche <b>OK</b> ou <b>HS</b> au fur et à mesure (tout ce qui reste non marqué HS compte comme OK).</p>
+      <div id="manualList"></div>
+      <button id="bFinish" class="btn pri" style="margin-top:14px">Terminer et envoyer au PC →</button>
+    </div>
+  </div>
+
+  <!-- ÉTAPE 3 : BILAN -->
+  <div id="vDone" class="card hide">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2>Bilan du test</h2>
+      <span id="doneBadge" class="badge b-ok">RAS</span>
+    </div>
+    <div id="doneDetails" style="margin-top:6px"></div>
+    <div class="note" style="margin-top:10px">Résultat chinois pour <b>检测出的问题详情</b> :</div>
+    <div id="zhOut" class="out-box">正常</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <button id="bSendPc" class="btn pri hide">Envoyer au PC (Test appareils)</button>
+      <button id="bCopyZh" class="btn ok">Copier le texte chinois</button>
+      <button id="bBackManual" class="btn">← Modifier les tests manuels</button>
+      <button id="bRestart" class="btn">Tester un autre appareil</button>
+    </div>
+    <div id="sendMsg" class="note" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- OVERLAY COULEURS -->
+<div id="ovColor" class="fs hide">
+  <div class="fs-top">
+    <span id="colLabel" class="pill">Blanc (1/5)</span>
+    <span id="colHz" class="pill"></span>
+  </div>
+  <div class="fs-bot">
+    <button style="background:#ef4444;color:#fff" data-fail="burn">Burn-in</button>
+    <button style="background:#f59e0b;color:#111" data-fail="spot">Tache / Pixel</button>
+    <button style="background:#10b981;color:#042f2e" data-act="next">Suivante →</button>
+  </div>
+</div>
+
+<!-- OVERLAY TACTILE -->
+<div id="touchGrid" class="hide"></div>
+<div id="touchHud" class="hide">
+  <div style="font-weight:700;font-size:15px">Glisse sur toutes les cases</div>
+  <div id="touchStat" class="note" style="color:#e2e8f0;margin:4px 0 10px">0 %</div>
+  <div style="display:flex;gap:8px;justify-content:center">
+    <button id="bTouchFail" class="btn bad sm">Tactile HS</button>
+    <button id="bTouchSkip" class="btn sm">Fermer</button>
+  </div>
+</div>
+
+<!-- OVERLAY CAMÉRA -->
+<div id="ovCam" class="fs hide">
+  <div class="fs-top"><span id="camLabel" class="pill">Caméra…</span></div>
+  <video id="camVid" autoplay playsinline muted></video>
+  <div class="fs-bot">
+    <button style="background:#ef4444;color:#fff" id="bCamFail">HS / Floue</button>
+    <button style="background:#10b981;color:#042f2e" id="bCamOk">Image OK →</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const params = new URLSearchParams(location.search);
+  const CODE = params.get('code') || '';
+
+  const RES = { code: CODE, hz: 0, auto: {}, states: {} }; // states[key] = 'ok' | 'hs'
+  let audioCtx = null;
+  let audioAutoPassed = false;
+
+  $('#envInfo').textContent = (CODE ? `Code ${CODE} · ` : '') + `${isIOS ? 'iPhone / iPad' : 'Samsung / Android'} · ${screen.width}×${screen.height} · ${isSecure ? 'HTTPS (auto complet)' : 'HTTP local'}`;
+
+  function showView(id) {
+    ['vStart', 'vAuto', 'vManual', 'vDone'].forEach(v => $('#' + v).classList.toggle('hide', v !== id));
+  }
+
+  function rowHtml(r) {
+    const cls = r.status === 'ok' ? 'b-ok' : r.status === 'bad' ? 'b-bad' : r.status === 'warn' ? 'b-warn' : 'b-run';
+    const txt = r.status === 'ok' ? 'OK' : r.status === 'bad' ? 'HS' : r.status === 'warn' ? 'Manuel' : 'Test…';
+    return `<div><div style="font-weight:600">${r.label}</div><div class="note" style="margin:0">${r.detail || ''}</div></div><span class="badge ${cls}">${txt}</span>`;
+  }
+
+  function setAutoRow(key, label, status, detail) {
+    RES.auto[key] = { label, status, detail };
+    let el = $('#arow_' + key);
+    if (!el) { el = document.createElement('div'); el.className = 'row'; el.id = 'arow_' + key; $('#autoRows').appendChild(el); }
+    el.innerHTML = rowHtml(RES.auto[key]);
+  }
+
+  function setProg(pct, title) {
+    $('#autoPct').textContent = pct + ' %';
+    $('#autoBar').style.width = pct + '%';
+    if (title) $('#autoTitle').textContent = title;
+  }
+
+  function playTone(freq, durMs) {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = 'sine'; osc.frequency.value = freq; gain.gain.value = 0.25;
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + durMs / 1000);
+  }
+
+  // ===== PHASE 1 : TESTS 100 % AUTOMATIQUES =====
+  async function autoRefreshRate() {
+    setAutoRow('hz', 'Fréquence écran', 'run', 'Mesure 60 / 90 / 120 Hz…');
+    const times = [];
+    await new Promise(resolve => {
+      let n = 0;
+      const step = t => { times.push(t); if (++n < 46) requestAnimationFrame(step); else resolve(); };
+      requestAnimationFrame(step);
+    });
+    const deltas = [];
+    for (let i = 1; i < times.length; i++) deltas.push(times[i] - times[i - 1]);
+    deltas.sort((a, b) => a - b);
+    const hz = Math.round(1000 / (deltas[Math.floor(deltas.length / 2)] || 16.67));
+    RES.hz = hz;
+    const snap = hz >= 110 ? 120 : hz >= 82 ? 90 : 60;
+    setAutoRow('hz', 'Fréquence écran', snap >= 90 ? 'ok' : 'warn', `${snap} Hz mesuré (${hz} fps)${snap === 60 ? ' — vérifie si écran Pro/120Hz changé' : ''}`);
+  }
+
+  async function autoSensors(permOk) {
+    setAutoRow('sensor', 'Capteurs (Gyro / Accel)', 'run', 'Lecture en cours…');
+    if (isIOS && !permOk) { setAutoRow('sensor', 'Capteurs (Gyro / Accel)', 'warn', 'Bloqué en HTTP / permission refusée → manuel'); return; }
+    let samples = 0, maxMag = 0;
+    const onM = e => {
+      const a = e.accelerationIncludingGravity || e.acceleration;
+      if (a && (a.x != null || a.y != null || a.z != null)) { samples++; maxMag = Math.max(maxMag, Math.hypot(a.x || 0, a.y || 0, a.z || 0)); }
+    };
+    window.addEventListener('devicemotion', onM);
+    await sleep(1000);
+    window.removeEventListener('devicemotion', onM);
+    if (samples > 0 && maxMag > 0.5) setAutoRow('sensor', 'Capteurs (Gyro / Accel)', 'ok', `${samples} mesures (${maxMag.toFixed(1)} m/s²)`);
+    else setAutoRow('sensor', 'Capteurs (Gyro / Accel)', 'warn', 'Non reçu en HTTP → vérifie la rotation auto');
+  }
+
+  async function autoWifi() {
+    if (location.protocol.startsWith('http') && navigator.onLine) {
+      setAutoRow('wifi', 'Wi-Fi', 'ok', 'Connecté (page chargée depuis le réseau local)');
+    } else {
+      setAutoRow('wifi', 'Wi-Fi', 'warn', 'Page ouverte hors réseau → à vérifier');
+    }
+  }
+
+  async function autoBatteryAndVib() {
+    if (navigator.getBattery) {
+      try {
+        const b = await navigator.getBattery();
+        setAutoRow('bat', 'Batterie / Charge', 'ok', `${Math.round(b.level * 100)} % · ${b.charging ? 'Charge détectée ⚡' : 'Sur batterie'}`);
+      } catch {}
+    }
+    if (!isIOS && navigator.vibrate) {
+      const ok = navigator.vibrate([160, 80, 160]);
+      setAutoRow('vib', 'Vibreur', ok ? 'ok' : 'warn', ok ? '2 vibrations envoyées (confirme si ressenti)' : 'À tester en manuel');
+      await sleep(420);
+    } else {
+      setAutoRow('vib', 'Vibreur', 'warn', 'Non testable en web sur iPhone → à tester en manuel');
+    }
+  }
+
+  async function autoAudioLoopback() {
+    audioAutoPassed = false;
+    if (!isSecure || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setAutoRow('audio', 'Boucle HP + Micro', 'warn', 'Bloqué en HTTP local → à tester en manuel');
+      return;
+    }
+    setAutoRow('audio', 'Boucle HP + Micro', 'run', 'Émission 1800 Hz + écoute micro…');
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaStreamSource(stream), an = audioCtx.createAnalyser();
+      an.fftSize = 2048; src.connect(an);
+      const bins = new Float32Array(an.frequencyBinCount), targetHz = 1800;
+      const idx = Math.round(targetHz / (audioCtx.sampleRate / an.fftSize));
+      await sleep(180); an.getFloatFrequencyData(bins);
+      const base = Math.max(bins[idx - 1], bins[idx], bins[idx + 1]);
+      playTone(targetHz, 850);
+      let peak = -160;
+      for (let i = 0; i < 11; i++) { await sleep(65); an.getFloatFrequencyData(bins); peak = Math.max(peak, bins[idx - 1], bins[idx], bins[idx + 1]); }
+      stream.getTracks().forEach(t => t.stop());
+      const diff = peak - base;
+      if (diff >= 10 && peak > -75) {
+        audioAutoPassed = true;
+        setAutoRow('audio', 'Boucle HP + Micro', 'ok', `Validée automatiquement (+${diff.toFixed(0)} dB)`);
+      } else {
+        RES.states['mic'] = 'hs';
+        setAutoRow('audio', 'Boucle HP + Micro', 'bad', `Signal faible (+${diff.toFixed(0)} dB) — vérifie micro / HP`);
+      }
+    } catch {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      setAutoRow('audio', 'Boucle HP + Micro', 'warn', 'Permission micro refusée → à tester en manuel');
+    }
+  }
+
+  // ===== PHASE 2 : LISTE EXACTE DES TESTS MANUELS RESTANTS =====
+  function getManualItems() {
+    const list = [
+      { k: 'burn', label: 'Écran — Burn-in / teinte', how: 'Utilise « 🎨 Couleurs écran » ci-dessus (fond blanc + gris/couleurs)', zh: '烧屏' },
+      { k: 'spot', label: 'Écran — Taches / pixels morts', how: 'Vérifie sur blanc, noir, rouge, vert, bleu', zh: '屏幕有斑/坏点' },
+      { k: 'touch', label: 'Tactile (zones mortes)', how: 'Utilise « 👆 Grille tactile » ci-dessus (bords + centre)', zh: '触摸失灵' }
+    ];
+    if (isIOS) {
+      list.push(
+        { k: 'truetone', label: 'True Tone / Écran changé', how: 'Centre de contrôle → appui long luminosité : vérifie True Tone' + (RES.hz && RES.hz < 70 ? ' (mesuré 60 Hz)' : ''), zh: '无原彩' },
+        { k: 'faceid', label: 'Face ID / Touch ID', how: 'Réglages → Face ID et code (vérifie que l\'enregistrement démarre)', zh: '面容失效' }
+      );
+    } else {
+      list.push(
+        { k: 'touchid', label: 'Empreinte digitale', how: 'Paramètres → Sécurité → Empreintes (ou test rapide sur écran)', zh: '指纹失效' }
+      );
+    }
+    list.push(
+      { k: 'cam_back', label: 'Caméra arrière (zoom / flou / poussière)', how: isSecure ? 'Bouton « 📷 Ouvrir caméras » + vérifie x0.5 / x1 / zoom dans l\'appli Caméra' : 'Ouvre l\'appli Caméra : teste x0.5, x1, zoom, mise au point et poussières', zh: '后摄问题' },
+      { k: 'cam_front', label: 'Caméra avant (selfie)', how: 'Bascule en caméra frontale : netteté et taches', zh: '前摄问题' },
+      { k: 'flash', label: 'Flash / Torche', how: 'Allume la lampe torche depuis le volet rapide', zh: '闪光灯坏' }
+    );
+    if (!audioAutoPassed) {
+      list.push(
+        { k: 'spk', label: 'Haut-parleur (grésillement / volume)', how: 'Appuie sur « 🔊 2 bips HP » ci-dessus (ou musique/sonnerie)', zh: '扬声器坏' },
+        { k: 'mic', label: 'Micro (enregistrement vocal)', how: isIOS ? 'Ouvre Dictaphone, parle 2 s et réécoute' : 'Ouvre Enregistreur vocal, parle 2 s et réécoute', zh: '麦克风坏' }
+      );
+    } else {
+      list.push(
+        { k: 'spk', label: 'Qualité haut-parleur (grésillement)', how: 'Boucle auto OK — vérifie juste à l\'oreille qu\'il ne grésille pas', zh: '扬声器坏' }
+      );
+    }
+    list.push(
+      { k: 'ear', label: 'Écouteur d\'appel (haut)', how: isIOS ? 'Appelle / teste le haut-parleur du haut en appel ou stéréo' : 'Tape *#0*# → Receiver (ou appel test)', zh: '听筒坏' },
+      { k: 'vib', label: 'Vibreur', how: isIOS ? 'Bascule le bouton silencieux ou Réglages → Sons et vibrations' : 'Confirme que tu as bien senti les 2 vibrations de la phase 1 (ou *#0*# → Vibration)', zh: '震动坏' },
+      { k: 'btns', label: 'Boutons physiques', how: isIOS ? 'Power + Volume + / - + bouton Silencieux / Action' : 'Power + Volume + / -', zh: '按键坏' },
+      { k: 'sim', label: 'Lecteur SIM / Réseau / Simlock', how: 'Insère une SIM test : vérifie le réseau + absence de blocage opérateur', zh: '无服务/不读卡' },
+      { k: 'bt_nfc', label: 'Bluetooth / NFC', how: 'Active Bluetooth (voit des appareils ?) et NFC si requis', zh: 'WiFi/蓝牙坏' },
+      { k: 'charge', label: 'Charge filaire & sans fil', how: 'Vérifie la charge au câble (et sur socle Qi si le modèle le supporte)', zh: '不充电' }
+    );
+    return list;
+  }
+
+  function renderManualView() {
+    $('#autoSummary').innerHTML = Object.values(RES.auto).map(r => `<div class="row">${rowHtml(r)}</div>`).join('');
+    $('#bRunCams').classList.toggle('hide', !isSecure);
+    $('#osTip').innerHTML = isIOS
+      ? '<b>iPhone :</b> batterie, cycles, <code>panic-full</code> et Localiser se lisent en 1 clic côté PC en USB. Ici il ne reste que le matériel physique ci-dessous.'
+      : '<b>Samsung :</b> astuce rapide → tape <b><code>*#0*#</code></b> dans Téléphone pour tester écran, écouteur, vibreur et capteurs en 15 s.';
+    const items = getManualItems();
+    $('#manualList').innerHTML = items.map(it => {
+      const st = RES.states[it.k] || '';
+      return `<div class="mrow" data-k="${it.k}">
+        <div><div class="mtitle">${it.label}</div><div class="mhow">${it.how}</div></div>
+        <div class="macts">
+          <button type="button" class="pill-btn ${st === 'ok' ? 'ok-on' : ''}" data-set="ok">OK</button>
+          <button type="button" class="pill-btn ${st === 'hs' ? 'hs-on' : ''}" data-set="hs">HS</button>
+        </div>
+      </div>`;
+    }).join('');
+    showView('vManual');
+  }
+
+  $('#manualList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-set]');
+    if (!b) return;
+    const row = b.closest('.mrow'), k = row.dataset.k, val = b.dataset.set;
+    RES.states[k] = RES.states[k] === val ? '' : val;
+    row.querySelector('[data-set="ok"]').classList.toggle('ok-on', RES.states[k] === 'ok');
+    row.querySelector('[data-set="hs"]').classList.toggle('hs-on', RES.states[k] === 'hs');
+  });
+
+  // ===== OUTILS GUIDÉS RAPIDES (COULEURS / TACTILE / BIPS / CAMÉRAS) =====
+  async function runColors() {
+    const cols = [['#ffffff', 'Blanc (burn-in / taches)'], ['#000000', 'Noir (pixels brillants)'], ['#ff0000', 'Rouge'], ['#00ff00', 'Vert'], ['#0000ff', 'Bleu']];
+    let idx = 0; const ov = $('#ovColor');
+    $('#colHz').textContent = RES.hz ? `${RES.hz} Hz` : '';
+    const paint = () => { ov.style.background = cols[idx][0]; $('#colLabel').textContent = `${cols[idx][1]} (${idx + 1}/${cols.length})`; };
+    paint(); ov.classList.remove('hide');
+    await new Promise(resolve => {
+      const next = () => {
+        if (++idx >= cols.length) {
+          ov.classList.add('hide'); ov.onclick = null;
+          if (RES.states['burn'] !== 'hs') RES.states['burn'] = 'ok';
+          if (RES.states['spot'] !== 'hs') RES.states['spot'] = 'ok';
+          renderManualView(); resolve();
+        } else paint();
+      };
+      ov.onclick = e => {
+        const b = e.target.closest('button');
+        if (b) {
+          if (b.dataset.fail) { RES.states[b.dataset.fail] = 'hs'; b.style.outline = '3px solid #fff'; }
+          if (b.dataset.act === 'next') next();
+          return;
+        }
+        next();
+      };
+    });
+  }
+
+  async function runTouch() {
+    const cols = 6, rows = 10, total = cols * rows;
+    const grid = $('#touchGrid'), hud = $('#touchHud');
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    grid.innerHTML = '';
+    for (let i = 0; i < total; i++) { const d = document.createElement('div'); d.className = 'cell'; grid.appendChild(d); }
+    let hits = 0, done = null;
+    const finish = state => {
+      grid.classList.add('hide'); hud.classList.add('hide');
+      grid.ontouchstart = grid.ontouchmove = grid.onpointerdown = grid.onpointermove = null;
+      if (state) RES.states['touch'] = state;
+      renderManualView();
+      if (done) { const fn = done; done = null; fn(); }
+    };
+    const mark = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      if (el && el.classList.contains('cell') && !el.classList.contains('hit')) {
+        el.classList.add('hit'); hits++;
+        $('#touchStat').textContent = `${hits}/${total} cases (${Math.round(hits * 100 / total)} %)`;
+        if (hits >= total) finish('ok');
+      }
+    };
+    grid.ontouchstart = grid.ontouchmove = e => { e.preventDefault(); for (const t of e.touches) mark(t.clientX, t.clientY); };
+    grid.onpointerdown = e => mark(e.clientX, e.clientY);
+    grid.onpointermove = e => { if (e.buttons) mark(e.clientX, e.clientY); };
+    $('#bTouchFail').onclick = () => finish('hs');
+    $('#bTouchSkip').onclick = () => finish(hits > total * 0.8 ? 'ok' : '');
+    $('#touchStat').textContent = `0/${total} cases (0 %)`;
+    grid.classList.remove('hide'); hud.classList.remove('hide');
+    await new Promise(r => { done = r; });
+  }
+
+  async function runCams() {
+    for (const [facing, key, label] of [['environment', 'cam_back', 'Caméra arrière'], ['user', 'cam_front', 'Caméra avant']]) {
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false });
+        $('#camVid').srcObject = stream; $('#camLabel').textContent = label; $('#ovCam').classList.remove('hide');
+        const ok = await new Promise(res => { $('#bCamOk').onclick = () => res(true); $('#bCamFail').onclick = () => res(false); });
+        $('#ovCam').classList.add('hide'); stream.getTracks().forEach(t => t.stop()); $('#camVid').srcObject = null;
+        RES.states[key] = ok ? 'ok' : 'hs';
+      } catch {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        $('#ovCam').classList.add('hide');
+      }
+    }
+    renderManualView();
+  }
+
+  // ===== BILAN & ENVOI PC =====
+  function buildResult() {
+    const items = getManualItems();
+    const fails = items.filter(it => RES.states[it.k] === 'hs');
+    const zhList = [...new Set(fails.map(f => f.zh))];
+    const okZh = [...new Set(items.filter(it => RES.states[it.k] === 'ok').map(it => it.zh))];
+    // validé sans manip : boucle HP + micro, charge détectée
+    if (audioAutoPassed) okZh.push('麦克风坏');
+    if (RES.auto.bat && /Charge détectée/.test(RES.auto.bat.detail || '')) okZh.push('不充电');
+    return {
+      code: CODE,
+      os: isIOS ? 'ios' : 'android',
+      hz: RES.hz,
+      auto: RES.auto,
+      defects_zh: zhList,
+      defects_fr: fails.map(f => f.label),
+      text_zh: zhList.length ? zhList.join(' ') : '正常',
+      ok_zh: [...new Set(okZh)].filter(z => !zhList.includes(z)),
+      at: Date.now()
+    };
+  }
+
+  async function sendToPc(payload) {
+    $('#sendMsg').textContent = 'Envoi vers le PC…';
+    try {
+      const r = await fetch('/test-result' + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (r.ok) $('#sendMsg').textContent = '✓ Résultat transmis au PC (Test appareils.html) !';
+      else if (r.status === 403) $('#sendMsg').textContent = '⚠️ Lien expiré : rescanne le QR affiché sur le PC.';
+      else $('#sendMsg').textContent = '⚠️ Endpoint /test-result absent sur le PC : utilise le bouton Copier.';
+    } catch {
+      $('#sendMsg').textContent = '⚠️ PC injoignable : utilise le bouton Copier.';
+    }
+  }
+
+  async function runAutoPhase() {
+    RES.auto = {}; RES.states = {};
+    $('#autoRows').innerHTML = '';
+    showView('vAuto');
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {}
+    let permOk = true;
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      try { permOk = (await DeviceMotionEvent.requestPermission()) === 'granted'; } catch { permOk = false; }
+    }
+    setProg(15, 'Phase 1 · Wi-Fi & fréquence écran…');
+    await autoWifi();
+    await autoRefreshRate();
+    setProg(45, 'Phase 1 · Capteurs (gyroscope / accéléromètre)…');
+    await autoSensors(permOk);
+    setProg(70, 'Phase 1 · Vibreur & batterie…');
+    await autoBatteryAndVib();
+    setProg(90, 'Phase 1 · Boucle audio…');
+    await autoAudioLoopback();
+    setProg(100, 'Phase 1 terminée');
+    await sleep(300);
+    renderManualView();
+  }
+
+  $('#bStart').onclick = runAutoPhase;
+  $('#bRerunAuto').onclick = runAutoPhase;
+  $('#bRunColors').onclick = runColors;
+  $('#bRunTouch').onclick = runTouch;
+  $('#bRunCams').onclick = runCams;
+  $('#bRunBip').onclick = async () => { playTone(880, 220); await sleep(280); playTone(1760, 260); };
+  $('#bBackManual').onclick = renderManualView;
+  $('#bRestart').onclick = () => { showView('vStart'); $('#sendMsg').textContent = ''; };
+
+  $('#bFinish').onclick = async () => {
+    const out = buildResult();
+    $('#zhOut').textContent = out.text_zh;
+    const b = $('#doneBadge');
+    b.className = 'badge ' + (out.defects_zh.length ? 'b-bad' : 'b-ok');
+    b.textContent = out.defects_zh.length ? `${out.defects_zh.length} défaut(s)` : 'RAS / Fonctionnel';
+    $('#doneDetails').innerHTML = out.defects_fr.length
+      ? `<div class="note" style="color:#fecaca"><b>Défauts signalés :</b> ${out.defects_fr.join(' · ')}</div>`
+      : '<div class="note" style="color:#6ee7b7">Aucun défaut signalé.</div>';
+    if (location.protocol.startsWith('http')) {
+      $('#bSendPc').classList.remove('hide');
+      sendToPc(out);
+    }
+    showView('vDone');
+  };
+
+  $('#bSendPc').onclick = () => sendToPc(buildResult());
+  $('#bCopyZh').onclick = async () => {
+    const txt = $('#zhOut').textContent;
+    try { await navigator.clipboard.writeText(txt); $('#sendMsg').textContent = '✓ Copié : ' + txt; }
+    catch { prompt('Copie ce texte :', txt); }
+  };
+})();
+</script>
+</body>
+</html>

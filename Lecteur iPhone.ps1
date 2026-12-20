@@ -469,6 +469,15 @@ function Diag-Device {
 $MobilePort = 41991
 $script:MobileToken = ([guid]::NewGuid().ToString('N')).Substring(0, 12)
 $script:Mobile = [ordered]@{ at = 0; code = $null; defects = @(); note = '' }
+# bilans envoyés par le téléphone (AutoTest_Mobile.html), le dernier par code entreprise, gardés en mémoire seulement
+$script:Results = @{}
+$AutoTestFile = Join-Path $PSScriptRoot 'AutoTest_Mobile.html'
+function Save-Result($o) {
+  if (-not $o.code) { return }
+  $script:Results[$o.code] = $o
+  if ($script:Results.Count -gt 200) { $old = @($script:Results.GetEnumerator() | Sort-Object { $_.Value.at } | Select-Object -First 50); foreach ($e in $old) { $script:Results.Remove($e.Key) } }
+}
+function Str-List($v) { return @(@($v) | Where-Object { $null -ne $_ -and "$_" -ne '' } | ForEach-Object { ([string]$_).Trim() } | Select-Object -First 60) }
 function Lan-Ip {
   try { $cfg = Get-NetIPConfiguration -ErrorAction Stop | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1; $ip = @($cfg.IPv4Address)[0].IPAddress; if ($ip) { return [string]$ip } } catch {}
   try { return [string](([System.Net.Dns]::GetHostAddresses([System.Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') } | Select-Object -First 1)) } catch { return $null }
@@ -513,12 +522,27 @@ function Serve-Mobile($client) {
       $all = $ms.ToArray(); if ($all.Length -gt $he + 4) { $body = [System.Text.Encoding]::UTF8.GetString($all, $he + 4, $all.Length - $he - 4) }
     }
     $parts = (($req -split "`r`n")[0]) -split ' '; $path = '/'; if ($parts.Count -gt 1) { $path = $parts[1] }
+    if ($parts[0] -eq 'OPTIONS') { Send-Raw $client '204 No Content' 'text/plain' ''; return }
     $tok = ''; if ($path -match '[?&]t=([A-Za-z0-9]+)') { $tok = $Matches[1] }
     if ($tok -ne $script:MobileToken) { Send-Raw $client '403 Forbidden' 'text/plain; charset=utf-8' 'Lien expiré : rescanne le QR sur le PC.'; return }
     if ($parts[0] -eq 'GET' -and $path -like '/test-mobile*') { Send-Raw $client '200 OK' 'text/html; charset=utf-8' $MobileHtml; return }
+    if ($parts[0] -eq 'GET' -and ($path -match '^/(\?|$)' -or $path -like '/AutoTest_Mobile.html*')) {
+      # relu à chaque fois : une nouvelle version du fichier marche sans relancer le lecteur
+      if (Test-Path -LiteralPath $AutoTestFile) { Send-Raw $client '200 OK' 'text/html; charset=utf-8' ([System.IO.File]::ReadAllText($AutoTestFile, [System.Text.Encoding]::UTF8)) } else { Send-Raw $client '200 OK' 'text/html; charset=utf-8' $MobileHtml }
+      return
+    }
+    if ($parts[0] -eq 'POST' -and $path -like '/test-result*') {
+      $j = $null; if ($body.Length -le 200000) { try { $j = $body | ConvertFrom-Json } catch {} }
+      if (-not $j -or -not $j.code) { Send-Raw $client '400 Bad Request' 'application/json' '{"ok":false}'; return }
+      $o = [ordered]@{ at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); code = ([string]$j.code).Trim(); os = [string]$j.os; hz = (Num $j.hz); auto = $j.auto;
+        defects_zh = (Str-List $j.defects_zh); defects_fr = (Str-List $j.defects_fr); ok_zh = (Str-List $j.ok_zh); text_zh = [string]$j.text_zh; note = '' }
+      Save-Result $o
+      Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Auto-test du téléphone reçu pour ' + $o.code + ' : ' + $(if ($o.defects_zh.Count) { $o.defects_zh -join ' ' } else { 'RAS' })) -ForegroundColor Green
+      Send-Raw $client '200 OK' 'application/json' '{"ok":true}'; return
+    }
     if ($parts[0] -eq 'POST' -and $path -like '/mobile-result*') {
       $j = $null; try { $j = $body | ConvertFrom-Json } catch {}
-      if ($j) { $script:Mobile = [ordered]@{ at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); code = [string]$j.code; defects = @($j.defects | ForEach-Object { [string]$_ }); ok = @($j.ok | ForEach-Object { [string]$_ }); note = [string]$j.note }; Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Tests du téléphone reçus pour ' + $j.code) -ForegroundColor Green }
+      if ($j) { $script:Mobile = [ordered]@{ at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); code = [string]$j.code; defects = @($j.defects | ForEach-Object { [string]$_ }); ok = @($j.ok | ForEach-Object { [string]$_ }); note = [string]$j.note }; Save-Result ([ordered]@{ at = $script:Mobile.at; code = $script:Mobile.code; os = ''; hz = $null; auto = $null; defects_zh = $script:Mobile.defects; defects_fr = @(); ok_zh = $script:Mobile.ok; text_zh = ''; note = $script:Mobile.note }); Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Tests du téléphone reçus pour ' + $j.code) -ForegroundColor Green }
       Send-Raw $client '200 OK' 'application/json' '{"ok":true}'; return
     }
     Send-Raw $client '404 Not Found' 'text/plain' ''
@@ -526,7 +550,7 @@ function Serve-Mobile($client) {
 }
 function Send-Raw($client, [string]$status, [string]$type, [string]$body) {
   $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
-  $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($bytes.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($bytes.Length)`r`nAccess-Control-Allow-Origin: *`r`nAccess-Control-Allow-Methods: GET, POST, OPTIONS`r`nAccess-Control-Allow-Headers: Content-Type`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
   $hb = [System.Text.Encoding]::ASCII.GetBytes($head); $s = $client.GetStream(); $s.Write($hb, 0, $hb.Length); if ($bytes.Length) { $s.Write($bytes, 0, $bytes.Length) }; $s.Flush()
 }
 
@@ -572,12 +596,19 @@ function Serve($client) {
     elseif ($path -like '/diag*') { Send $client 200 (To-Json (Diag-Device)) }
     elseif ($path -like '/mobile-url*') {
       $c = ''; if ($path -match '[?&]c=([^&]+)') { $c = [uri]::UnescapeDataString($Matches[1]) }
-      $tail = "/test-mobile?t=$($script:MobileToken)&c=$([uri]::EscapeDataString($c))"
+      $tail = "/test-mobile?t=$($script:MobileToken)&c=$([uri]::EscapeDataString($c))"; $kind = 'ancienne'
+      if (Test-Path -LiteralPath $AutoTestFile) { $tail = "/?code=$([uri]::EscapeDataString($c))&t=$($script:MobileToken)"; $kind = 'autotest' }
       $ip = Lan-Ip
       if (-not $script:MobileOn -or -not $ip) { Send $client 200 (To-Json ([ordered]@{ url = $null; message = 'Page mobile indisponible (réseau ou pare-feu).' })) }
-      else { Send $client 200 (To-Json ([ordered]@{ url = "http://${ip}:$MobilePort$tail" })) }
+      else { Send $client 200 (To-Json ([ordered]@{ url = "http://${ip}:$MobilePort$tail"; kind = $kind })) }
     }
     elseif ($path -like '/mobile-result*') { Send $client 200 (To-Json $script:Mobile) }
+    elseif ($path -like '/test-result*') {
+      $c = ''; if ($path -match '[?&]code=([^&]+)') { $c = ([uri]::UnescapeDataString($Matches[1])).Trim() }
+      if ($c -and $script:Results.ContainsKey($c)) { Send $client 200 (To-Json $script:Results[$c]) }
+      elseif (-not $c) { $last = $script:Results.Values | Sort-Object { $_.at } | Select-Object -Last 1; if ($last) { Send $client 200 (To-Json $last) } else { Send $client 200 '{}' } }
+      else { Send $client 200 '{}' }
+    }
     elseif ($path -like '/wifi-qr*') { $w = Get-PcWifi; Send $client 200 (To-Json ([ordered]@{ ssid = $(if ($w) { $w.ssid } else { $null }); pwd = $(if ($w) { $w.pwd } else { $null }) })) }   # pour le QR Android, page de ce PC seulement
     elseif ($path -like '/wifi*') { $w = Get-PcWifi; Send $client 200 (To-Json ([ordered]@{ ssid = $(if ($w) { $w.ssid } else { $null }); motDePasse = [bool]($w -and $w.pwd) })) }
     elseif ($path -like '/relire*') { $script:Cur.state = 'lecture'; $script:Paired = @{}; Send $client 200 (To-Json $script:Cur) }
