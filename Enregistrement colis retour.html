@@ -37,6 +37,7 @@ td.sku{white-space:normal}
 .seg.off button{opacity:.45;pointer-events:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips span{background:var(--acc);color:#fff;border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;display:inline-flex;align-items:center;gap:4px}.chips button{border:0;background:transparent;color:#fff;padding:0 6px;font-size:15px;cursor:pointer}
 .acw{position:relative}
+#list tr.nc td{background:#fff8db}
 #bEmpty.on{background:#7a4b00;color:#fff;border-color:#7a4b00}
 .zht{color:#7a4b00;font-style:normal;font-weight:600}
 #skuTr{margin-top:4px;font-size:14px}
@@ -86,11 +87,13 @@ html[lang=zh-CN] .frOnly{display:none!important}
     <button id="bNew" class="pri" disabled title="Raccourci : F2">Nouveau</button>
   </div>
   <div class="row"><label for="fTrk">N° de suivi</label><input id="fTrk" autocomplete="off" disabled></div>
+  <div class="row"><label for="fTrk2">2e n° DHL <span class="mut">(si besoin)</span></label><input id="fTrk2" autocomplete="off" disabled></div>
   <div class="row"><label for="fSku">SKU</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><div id="ac" class="ac"></div><div id="skuTr" class="zht frOnly noi18n" style="display:none"></div></div></div>
   <div class="row"><label>Cas spécial</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" id="bEmpty" disabled title="Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)">Colis vide · 空包裹</button><div class="seg multi" data-f="dp"><button type="button" data-v="未拆封" title="未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)">Neuf, jamais ouvert</button><button type="button" data-v="发错型号" title="发错型号">Mauvais modèle</button><button type="button" data-v="发错颜色" title="发错颜色">Mauvaise couleur</button></div></div></div>
   <div class="row"><label for="fImei">IMEI / SN <span class="mut">(ou n° de suivi)</span></label><input id="fImei" autocomplete="off" disabled></div>
   <div class="row" id="devRow" style="display:none"><label>Appareil branché</label><div id="dev" class="mut"></div></div>
   <div id="qrBox" style="display:none;margin:0 0 12px;padding:12px;border:1px solid #ddd;border-radius:10px;background:#fff">
+    <div style="text-align:right;margin-bottom:6px"><button type="button" id="qrClose">Fermer</button></div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
       <div id="qrSvg" style="width:330px;max-width:100%"></div>
       <div style="flex:1;min-width:240px;line-height:1.5">
@@ -106,7 +109,6 @@ html[lang=zh-CN] .frOnly{display:none!important}
   </div>
   <div class="row" id="ordRow" style="display:none"><label for="fOrd">N° de commande</label><input id="fOrd" autocomplete="off" disabled placeholder="Rempli tout seul quand il est retrouvé"></div>
   <div class="row" id="suggRow" style="display:none"><label></label><div id="sugg" class="seg"></div></div>
-  <div class="row"><label for="fTrk2">2e n° DHL <span class="mut">(si besoin)</span></label><input id="fTrk2" autocomplete="off" disabled></div>
   <div class="row"><label>Allumage</label><div class="seg" data-f="pw"><button type="button" data-v="不开机">Ne s'allume pas</button></div></div>
   <div class="row"><label>Charge</label><div class="seg multi" data-f="dp"><button type="button" data-v="不充电">Ne charge pas</button></div></div>
   <div class="row"><label>Redémarrage</label><div class="seg multi" data-f="dp"><button type="button" data-v="自动重启">Redémarre tout seul</button></div></div>
@@ -123,6 +125,7 @@ html[lang=zh-CN] .frOnly{display:none!important}
     <button id="bValid" disabled style="display:none">Valider et copier la ligne</button>
     <button id="bCopy" disabled>Copier la ligne pour le WPS</button>
     <button id="bReprint" disabled title="Réimprime la dernière étiquette, même code">Réimprimer la dernière</button>
+    <button id="bCancelMod" style="display:none">Annuler la modification</button>
   </div>
   <div class="steps" id="steps"></div>
   <div id="msg" class="msg"></div>
@@ -135,14 +138,13 @@ html[lang=zh-CN] .frOnly{display:none!important}
     <input id="wSsid" placeholder="Nom du Wi-Fi" autocomplete="off" style="width:180px;padding:6px 8px;margin:4px 6px 0 0">
     <input id="wPwd" type="password" placeholder="Mot de passe" autocomplete="new-password" style="width:180px;padding:6px 8px;margin-top:4px">
     <button type="button" id="bQr" style="margin-top:4px">QR de configuration Samsung / Android</button></div>
-</div>
   <div class="mut">Aperçu :</div>
   <div id="preview"></div>
 </div>
 
 <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-    <b>Enregistrés depuis le dernier Excel glissé</b>
+    <div><b>Enregistrés depuis le dernier Excel glissé</b> <span id="listCount" class="mut"></span></div>
     <button id="bCopyAll" disabled>Copier toutes les lignes</button>
   </div>
   <div style="overflow-x:auto;margin-top:8px"><table><thead><tr><th>Code colis</th><th>SKU</th><th>IMEI</th><th>Suivi</th><th>Imprimé</th><th>Copié</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
@@ -171,13 +173,39 @@ const ST = { x: null, cur: null, last: null, pr: null };
 const LS = 'colisRetour.v2';
 const loadAll = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
 let ALL = loadAll();
-const saveAll = () => { try { localStorage.setItem(LS, JSON.stringify(ALL)); } catch {} };
+/* two tabs (or windows) on the same PC share this memory: before giving a code and before every save, what the other
+   tab wrote is merged in (codes given, lines registered); a deletion wins over the lines registered before it */
+function mergeAll(S) {
+  for (const [p, s] of Object.entries(S || {})) {
+    if (!s || typeof s !== 'object') continue;
+    const a = ALL[p] || (ALL[p] = { used: [], list: [] });
+    const del = { ...(s.del || {}) }; for (const [c, t] of Object.entries(a.del || {})) if (!del[c] || t > del[c]) del[c] = t; a.del = del;
+    const inX = c => ST.x && ST.x.prefix === p && ST.x.codes && ST.x.codes.has(norm(c));
+    const list = a.list || [], have = new Map(list.map(e => [e.code, e]));
+    for (const e of s.list || []) { const l = have.get(e.code); if (!l) { list.push(e); have.set(e.code, e); } else if (e.copied && !l.copied && e.at === l.at) l.copied = true; }
+    a.list = list.filter(e => !inX(e.code) && !(del[e.code] && del[e.code] > (e.at || '')));
+    const at = { ...(s.usedAt || {}) }; for (const [c, t] of Object.entries(a.usedAt || {})) if (!at[c] || t > at[c]) at[c] = t; a.usedAt = at;
+    const live = new Set(a.list.map(e => e.code));
+    /* a code deleted then given again (newer than the deletion) stays taken */
+    a.used = [...new Set([...(a.used || []), ...(s.used || [])])].filter(c => !inX(c) && (!del[c] || live.has(c) || (at[c] && at[c] > del[c])));
+    a.list.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
+    if (!a.cols && s.cols) a.cols = s.cols;
+  }
+}
+const syncAll = () => mergeAll(loadAll());
+const useCode = c => { DB.used.push(c); (DB.usedAt || (DB.usedAt = {}))[c] = new Date().toISOString(); };
+const saveAll = () => {
+  try { syncAll(); localStorage.setItem(LS, JSON.stringify(ALL)); if (ST.saveErr) { ST.saveErr = ''; msg(''); } }
+  catch (e) { ST.saveErr = 'Sauvegarde impossible sur ce PC (' + (e && e.name || e) + ') : les codes et l’historique risquent d’être perdus. Copie les lignes maintenant et préviens ton responsable.'; msg(''); }
+};
+window.addEventListener('storage', e => { if (e.key !== LS) return; syncAll(); if (ST.x && typeof renderList === 'function') { renderList(); if (ST.state) setState(ST.state); } });
 /* one memory per company (its code prefix): codes printed here, lines registered */
 let DB = { used: [], list: [] };
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const norm = s => String(s || '').replace(/\s+/g, '').replace(/^'+/, '').toUpperCase();   /* some Excels keep the ' pasted before the IMEI */
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-function msg(t, k) { const m = $('#msg'); m.className = 'msg ' + (k || ''); m.textContent = t || ''; }
+/* a failed save stays on screen above every other message until a save works again */
+function msg(t, k) { const m = $('#msg'), e = ST.saveErr; m.className = 'msg ' + (e ? 'err' : k || ''); m.textContent = e ? e + (t ? '\n' + t : '') : t || ''; }
 
 /* ---------- Excel reading (an .xlsx is a zip of xml files) ---------- */
 const colIdx = ref => { const L = ref.match(/^[A-Z]+/)[0]; let n = 0; for (const c of L) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
@@ -214,23 +242,34 @@ async function readXlsx(buf) {
   const zip = await JSZip.loadAsync(buf), P = new DOMParser();
   const xml = async p => { const f = zip.file(p); return f ? P.parseFromString(await f.async('string'), 'application/xml') : null; };
   const wb = await xml('xl/workbook.xml'), rels = await xml('xl/_rels/workbook.xml.rels');
+  if (!wb || !rels || !wb.getElementsByTagName('sheet').length) throw new Error('ce n’est pas un Excel .xlsx lisible (enregistre-le en .xlsx depuis le WPS).');
   const RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const sheets = [...wb.getElementsByTagName('sheet')].map(s => ({ name: s.getAttribute('name'), rid: s.getAttribute('r:id') || s.getAttributeNS(RNS, 'id') }));
   const sst = []; const ss = await xml('xl/sharedStrings.xml');
-  if (ss) for (const si of ss.getElementsByTagName('si')) sst.push([...si.getElementsByTagName('t')].map(t => t.textContent).join(''));
+  /* text of a shared / inline string without the phonetic guides (<rPh>) that the WPS adds over Chinese */
+  const txt = el => [...el.getElementsByTagName('t')].filter(t => { for (let p = t.parentNode; p && p !== el; p = p.parentNode) if (p.localName === 'rPh') return false; return true; }).map(t => t.textContent).join('');
+  if (ss) for (const si of ss.getElementsByTagName('si')) sst.push(txt(si));
+  /* an IMEI / tracking number kept as a number: 3.51848756837149E+14 → 351848756837149, by moving the decimal point in
+     the text (a float would lose digits past the 15th) */
+  const sci = v => {
+    const m = /^(\d+)(?:\.(\d+))?[eE]\+(\d+)$/.exec(v); if (!m) return v;
+    const dg = m[1] + (m[2] || ''), pt = m[1].length + +m[3];
+    return pt >= dg.length ? (dg + '0'.repeat(pt - dg.length)).replace(/^0+(?=\d)/, '') : v;
+  };
   const cache = new Map();
   const readSheet = async sh => {
     if (cache.has(sh)) return cache.get(sh);
     const rel = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === sh.rid); if (!rel) return [];
     let tgt = rel.getAttribute('Target'); tgt = tgt.startsWith('/') ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
     const doc = await xml(tgt); if (!doc) return [];
-    const rows = [];
+    const rows = []; let prev = -1;
     for (const r of doc.getElementsByTagName('row')) {
-      const a = [], ri = +r.getAttribute('r') - 1;
+      /* some exports leave out r="…" on rows or cells: then they simply follow each other */
+      const a = [], rr = parseInt(r.getAttribute('r'), 10), ri = rr > 0 ? rr - 1 : prev + 1; prev = ri; let ci = -1;
       for (const c of r.getElementsByTagName('c')) {
-        const i = colIdx(c.getAttribute('r')); if (i > 40) continue;
+        const cr = c.getAttribute('r'), i = cr ? colIdx(cr) : ci + 1; ci = i; if (i > 80) continue;
         const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
-        a[i] = t === 's' ? (v ? sst[+v.textContent] || '' : '') : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : (v ? v.textContent : '');
+        a[i] = t === 's' ? (v ? sst[+v.textContent] || '' : '') : t === 'inlineStr' ? txt(c) : (v ? sci(v.textContent) : '');
       }
       a._r = ri + 1;   /* its row number in the Excel */
       rows[ri] = a;
@@ -290,7 +329,8 @@ function parseCode(c) {
   m = c.match(/^(.*?[^\d])(\d+)$/); return m ? { p: m[1], b: 0, s: +m[2], w: m[2].length, n: +m[2], two: false } : null;
 }
 function nextCode() {
-  const x = ST.x, all = x.rows.map(r => r[x.map.code]).concat(DB.used);
+  syncAll();
+  const x = ST.x, all = x.rows.map(r => r[x.map.code]).concat(DB.used, DB.list.map(e => e.code));
   let best = null; for (const c of all) { const q = parseCode(c); if (q && q.p === x.prefix && (!best || q.n > best.n)) best = q; }
   if (!best) return null;
   if (best.two && best.s >= x.block) return `${best.p}${best.b + 1}-${String(1).padStart(best.w, '0')}`;
@@ -324,10 +364,15 @@ async function openFile(f) {
     if (!x.prefix) throw new Error('aucun code reconnu dans la colonne « ' + x.head[mp.code] + ' ».');
     /* blocks: the biggest number seen in a block (100 for M6) */
     const bs = {}; for (const r of x.rows) { const q = parseCode(r[mp.code]); if (q && q.p === x.prefix && q.two) bs[q.b] = Math.max(bs[q.b] || 0, q.s); }
-    const full = Object.values(bs).sort((a, b) => b - a); x.block = full.length > 1 ? full[0] : 100;
+    /* block size = the most frequent end among the finished blocks (the last block is still running); one typo
+       (M6-45-101) no longer changes it; no clear answer → 100 */
+    const done = Object.keys(bs).map(Number).sort((a, b) => a - b).slice(0, -1).map(k => bs[k]), bf = new Map();
+    for (const v of done) bf.set(v, (bf.get(v) || 0) + 1);
+    const top = [...bf].sort((a, b) => b[1] - a[1]); x.block = top.length && (top.length === 1 || top[0][1] > top[1][1]) ? top[0][0] : 100;
     x.codes = new Set(x.rows.map(r => norm(r[mp.code])).filter(Boolean));
     /* rows already in the Excel with a tracking number but no code yet (return announced in advance, e.g. 退货标签): filled in place */
-    x.pre = new Map(); for (const r of x.rows) if (!String(r[mp.code] || '').trim() && r[mp.trk]) x.pre.set(norm(r[mp.trk]), r);
+    /* several rows can be announced with the same tracking number (several devices in one parcel): a list per number */
+    x.pre = new Map(); for (const r of x.rows) if (!String(r[mp.code] || '').trim() && r[mp.trk]) { const k = norm(r[mp.trk]); if (!x.pre.has(k)) x.pre.set(k, []); x.pre.get(k).push(r); }
     const cc = new Map(); for (const r of x.rows) { const c = norm(r[mp.code]); if (c) cc.set(c, (cc.get(c) || 0) + 1); }
     x.dups = [...cc].filter(([c, n]) => n > 1 && /^[A-Z][A-Z0-9-]*-\d+-\d+$/.test(c)).map(([c]) => c);
     x.imei = new Map(); x.trk = new Map();
@@ -361,7 +406,11 @@ async function openFile(f) {
     const ageTxt = `Excel enregistré le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
     $('#xinfo').innerHTML = (age > 3 * 3600e3 ? `<div class="msg warn" style="display:block;margin:0 0 8px">${ageTxt} : il a plus de 3 heures. Si quelqu'un a enregistré des colis depuis dans le WPS, télécharge-le à nouveau, sinon les codes risquent de faire doublon.</div>` : '') + `✓ <b>${esc(f.name)}</b> <span class="mut">(${ageTxt})</span> — feuille <b>${esc(x.name)}</b>, ${x.rows.length} lignes. Entreprise <b>${esc(x.prefix.replace(/-$/, ''))}</b>, dernier code <b>${esc(last ? last[mp.code] : '—')}</b>.<br>Colonnes : ${esc(cols)} <a href="#" id="fixCols">Corriger</a><div id="colFix"></div>` + (DB.used.length ? `<br>${DB.used.length} code(s) déjà imprimé(s) sur ce PC mais pas encore dans cet Excel : ${esc(DB.used.join(', '))}` : '');
     if (x.dups.length) $('#xinfo').innerHTML += `<div class="msg warn" style="display:block;margin:8px 0 0">Codes en double déjà dans cet Excel : ${esc(x.dups.slice(0, 12).join(', '))}${x.dups.length > 12 ? '…' : ''}. Le prochain code part du plus grand, donc pas de nouveau doublon.</div>`;
-    if (x.pre.size) $('#xinfo').innerHTML += `<br><span class="mut">${x.pre.size} colis annoncés dans l'Excel sans code (ligne déjà préparée avec le n° de suivi) : en scannant leur n° de suivi, le logiciel remplit leur ligne.</span>`;
+    /* rows already used by lines registered here but not yet pasted in the WPS are not offered again */
+    const taken = new Set(DB.list.filter(e => e.rowNum).map(e => e.rowNum));
+    for (const [k, a] of x.pre) { const left = a.filter(r => !taken.has(r._r)); if (left.length) x.pre.set(k, left); else x.pre.delete(k); }
+    const npre = [...x.pre.values()].reduce((n, a) => n + a.length, 0);
+    if (npre) $('#xinfo').innerHTML += `<br><span class="mut">${npre} colis annoncés dans l'Excel sans code (ligne déjà préparée avec le n° de suivi) : en scannant leur n° de suivi, le logiciel remplit leur ligne.</span>`;
     $('#ordRow').style.display = 'none';   /* order number: not needed (asked on 21/12) */
     $('#bNew').disabled = false; renderList(); setState('idle');
     $('#fixCols').onclick = ev => { ev.preventDefault(); colEditor(); };
@@ -390,7 +439,7 @@ function skuKey(name) {
     .replace(/sierra\s+blue/g, 'sierrablue').replace(/alpine\s+green/g, 'alpinegreen').replace(/deep\s+purple/g, 'deeppurple').replace(/space\s+(black|gray|grey)/g, (m, c) => 'space' + (c === 'grey' ? 'gray' : c))
     .replace(/(?<![a-z\d])(\d{1,2})\+(?=\d{2,4}(?:\s*(?:gb|go|g|tb|to|t))?(?![a-z\d]))/g, 'ram$1 ')   /* 8+128GB: RAM + storage, not « plus » */
     .replace(/(\d+(?:\.\d+)?)\s*(?:gb|go|g)(?![a-z])/g, '$1gb').replace(/(\d+)\s*(?:tb|to|t)(?![a-z])/g, '$1tb').replace(/(^|\s)(32|64|128|256|512)(?=\s|$)/g, '$1$2gb')
-    .replace(/pro\s*max/g, 'promax').replace(/\+/g, ' plus ').replace(/[-_,/|·.]+/g, ' ').replace(/\b(s\d{2}|note\d{2})u\b/g, '$1 ultra');
+    .replace(/pro\s*max/g, 'promax').replace(/\+/g, ' plus ').replace(/[-_,/|·.]+/g, ' ').replace(/\b(s\d{1,2}|note\d{2})u\b/g, '$1 ultra');
   return x.split(/\s+/).filter(t => t && !K_DROP.has(t)).map(t => K_SYN[t] || t).sort().join(' ');
 }
 const SKU_SYN = {
@@ -498,7 +547,7 @@ function segRender() {
 }
 $('#dpMore').addEventListener('change', e => {
   let v = e.target.value; e.target.value = ''; if (!v || ST.state !== 'edit') return;
-  if (v === '__free') { v = (prompt('Problème à écrire dans 检测出的问题详情 (en chinois de préférence) :') || '').trim().replace(/\s+/g, ''); if (!v) return; }
+  if (v === '__free') { v = (prompt('Problème à écrire dans la colonne des problèmes (en chinois de préférence) :') || '').trim().replace(/\s+/g, ''); if (!v) return; }
   if (!SEG.dp.includes(v)) SEG.dp = [...SEG.dp, v]; segRender();
 });
 /* « Colis vide »: SKU = 空包裹, or 空包裹（SKU attendu） when a SKU was already chosen; a second click puts it back */
@@ -518,8 +567,7 @@ document.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => 
 /* ---------- form ---------- */
 /* order: tracking → SKU → IMEI; Enter (or a scanner) goes to the next field */
 /* after a scan, the cursor goes to the first empty box (SKU, then IMEI), or to « Imprimer » when everything is there */
-const focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus({ preventScroll: true }); else if (!$('#bValid').disabled && ST.pr && ST.cur && ST.pr.code === ST.cur.code) $('#bValid').focus({ preventScroll: true }); else if (!$('#bPrint').disabled) $('#bPrint').focus({ preventScroll: true }); else if (!$('#bValid').disabled) $('#bValid').focus({ preventScroll: true }); else $('#fSku').focus({ preventScroll: true }); };
-$('#fTrk').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
+const focusNext = window.focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus({ preventScroll: true }); else if (!$('#bValid').disabled && ST.pr && ST.cur && ST.pr.code === ST.cur.code) $('#bValid').focus({ preventScroll: true }); else if (!$('#bPrint').disabled) $('#bPrint').focus({ preventScroll: true }); else if (!$('#bValid').disabled) $('#bValid').focus({ preventScroll: true }); else $('#fSku').focus({ preventScroll: true }); };
 $('#fImei').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
 /* F2 = Nouveau, Ctrl+Entrée = Imprimer, puis Valider une fois l’étiquette imprimée */
 document.addEventListener('keydown', e => {
@@ -531,6 +579,7 @@ const F = ['#fSku', '#fImei', '#fTrk', '#fTrk2', '#fCar', '#fDate', '#fOrd'];
 const filled = () => $('#fSku').value.trim() && $('#fTrk').value.trim();
 function setState(s) {
   ST.state = s; const edit = s === 'edit'; skuTr();
+  $('#bCancelMod').style.display = ST.mod && edit ? '' : 'none';
   $('#bEmpty').disabled = !edit; $('#bEmpty').classList.toggle('on', /^空包裹/.test($('#fSku').value.trim()));
   F.forEach(k => $(k).disabled = !edit);
   $('#bPrint').disabled = !(edit && filled());
@@ -549,44 +598,70 @@ function setState(s) {
   preview(); segRender();
 }
 F.forEach(k => $(k).addEventListener('input', () => { if (ST.state === 'edit') { checkInfo(); setState('edit'); } }));
-$('#fTrk').addEventListener('input', () => {
+function carFromTrk() {
   const t = norm($('#fTrk').value);
   const car = /^X[A-Z]\d{9}[A-Z]{2}$/.test(t) ? 'chronopost' : /^1Z/.test(t) ? 'ups' : /^(JD|JJD)/.test(t) || /^\d{10}$/.test(t) ? 'DHL' : /^\d[A-Z]\d{11}$|^[A-Z]{2}\d{9}FR$/.test(t) ? 'colissimo' : null;
   if (car) setCar(car);
-});
+}
+$('#fTrk').addEventListener('input', carFromTrk);
 /* ---------- guard on the tracking number: wrong DHL barcode (sorting code, reference, waybill / JJD in the wrong box) ---------- */
 const trkShape = t => t.replace(/[A-Z]/g, 'A').replace(/\d/g, '9');
+/* returns null when the number can stay where it is, else { m, kind, moved } after emptying / moving it (nothing dispatched) */
 function trkGuard(id) {
-  const x = ST.x; if (!x || ST.state !== 'edit') return;
-  const el = $(id), raw = el.value.trim(), t = norm(raw); if (!t) return;
+  const x = ST.x; if (!x || ST.state !== 'edit') return null;
+  const el = $(id), raw = el.value.trim(), t = norm(raw); if (!t) return null;
   const t1 = $('#fTrk'), t2 = $('#fTrk2'), hasT2 = x.map.trk2 != null;
   const isWay = /^\d{10}$/.test(t), isPiece = /^J{1,2}D\d{16,19}$/.test(t);
   const wantPiece = x.dhlPiece > x.dhlWay, wantWay = x.dhlWay > x.dhlPiece;
   const dhlHelp = wantWay ? 'le WAYBILL : 10 chiffres, le code-barres du haut marqué « WAYBILL »' : 'le code-barres du bas marqué « (J) JD01… »';
-  const back = (m, kind) => { el.dispatchEvent(new Event('input')); setTimeout(() => msg(m, kind), 60); beep(kind === 'err' ? 'err' : 'ok'); setTimeout(() => t1.focus({ preventScroll: true }), 30); };
   /* sorting code (2LFR93240+…), DHL reference (28816-90224422-…), postcode: never a tracking number */
   if (/\+/.test(t) || /^\(?2L/.test(t) || /^\d{4,6}-\d{6,10}-\d{6,12}$/.test(raw.replace(/\s+/g, '')) || /^FR\d{5}/.test(t)) {
-    el.value = ''; return back('Mauvais code-barres : « ' + raw + ' » est un code de tri / une référence, pas le n° de suivi. ' + (x.dhlWay + x.dhlPiece ? 'Pour DHL, scanne ' + dhlHelp + '.' : 'Rescanne le n° de suivi.'), 'err');
+    el.value = ''; return { kind: 'err', m: 'Mauvais code-barres : « ' + raw + ' » est un code de tri / une référence, pas le n° de suivi. ' + (x.dhlWay + x.dhlPiece ? 'Pour DHL, scanne ' + dhlHelp + '.' : 'Rescanne le n° de suivi.') };
   }
   if (id === '#fTrk') {
     if (isWay && wantPiece && hasT2) {
-      if (!t2.value.trim()) t2.value = t; el.value = ''; t2.dispatchEvent(new Event('input'));
-      return back('Ce n° (10 chiffres) est le WAYBILL : il est mis dans « 2e n° DHL ». Scanne maintenant le code-barres du bas « (J) JD01… » pour le n° de suivi.', 'warn');
+      if (!t2.value.trim()) t2.value = t; el.value = '';
+      return { kind: 'warn', m: 'Ce n° (10 chiffres) est le WAYBILL : il est mis dans « 2e n° DHL ». Scanne maintenant le code-barres du bas « (J) JD01… » pour le n° de suivi.' };
     }
     if (isWay && wantPiece && !hasT2) {
-      el.value = ''; return back('Dans cet Excel, le n° de suivi DHL est ' + dhlHelp + '. Le WAYBILL (10 chiffres) n’est pas le bon : rescanne.', 'err');
+      el.value = ''; return { kind: 'err', m: 'Dans cet Excel, le n° de suivi DHL est ' + dhlHelp + '. Le WAYBILL (10 chiffres) n’est pas le bon : rescanne.' };
     }
     if (isPiece && wantWay) {
-      if (hasT2 && !t2.value.trim()) { t2.value = t; t2.dispatchEvent(new Event('input')); }
-      el.value = ''; return back('Dans cet Excel, le n° de suivi DHL est ' + dhlHelp + '. Le code « JD… » n’est pas le bon : rescanne.', 'err');
+      if (hasT2 && !t2.value.trim()) t2.value = t;
+      el.value = ''; return { kind: 'err', m: 'Dans cet Excel, le n° de suivi DHL est ' + dhlHelp + '. Le code « JD… » n’est pas le bon : rescanne.' };
     }
   } else if (isPiece && wantPiece) {
     /* JJD scanned in « 2e n° DHL »: it is the main tracking number */
-    const old = t1.value.trim(); t1.value = t; el.value = /^\d{10}$/.test(norm(old)) ? norm(old) : ''; t1.dispatchEvent(new Event('input'));
-    return back('Le code « JD… » est le n° de suivi : il est mis dans « N° de suivi ».', 'warn');
+    const old = t1.value.trim(); t1.value = t; el.value = /^\d{10}$/.test(norm(old)) ? norm(old) : '';
+    return { kind: 'warn', m: 'Le code « JD… » est le n° de suivi : il est mis dans « N° de suivi ».', moved: true };
   }
+  return null;
 }
-['#fTrk', '#fTrk2'].forEach(id => $(id).addEventListener('change', () => trkGuard(id)));
+/* one handler for a tracking number (Enter or change), in this order: guard → lookup → checks → screen → next box.
+   ST.trkDone = the number already handled, so Enter followed by its change event does not run it twice */
+function trkCommit(id, viaEnter) {
+  if (ST.state !== 'edit') return;
+  /* from « 2e n° DHL », an empty main tracking number comes first */
+  const focusNext = () => !$('#fTrk').value.trim() ? $('#fTrk').focus({ preventScroll: true }) : window.focusNext();
+  const el = $(id), v = norm(el.value), key = id + '|' + v;
+  if (!v || ST.trkDone === key) { if (viaEnter) focusNext(); return; }
+  const g = trkGuard(id);
+  carFromTrk();
+  const m = $('#fTrk').value.trim() && (id === '#fTrk' || (g && g.moved)) ? lookTrk() : undefined;
+  if (g) {
+    ST.trkDone = ''; checkInfo(m); setState('edit'); msg(g.m, g.kind); beep(g.kind === 'err' ? 'err' : 'ok');
+    if (g.moved) focusNext(); else $('#fTrk').focus({ preventScroll: true });
+    return;
+  }
+  ST.trkDone = key; checkInfo(m); setState('edit');
+  /* change after a click somewhere else: the click decides where the cursor goes */
+  if (viaEnter || document.activeElement === el || document.activeElement === document.body) focusNext();
+}
+['#fTrk', '#fTrk2'].forEach(id => {
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); trkCommit(id, true); } });
+  $(id).addEventListener('change', () => trkCommit(id, false));
+  $(id).addEventListener('input', () => { if (ST.trkDone && ST.trkDone.startsWith(id + '|')) ST.trkDone = ''; });
+});
 /* ---------- lookups: tracking → announced row / return label (order, SKU, IMEI); IMEI → SKUs of the orders sent ---------- */
 function showSugg(title, skus) {
   if (!skus.length) { $('#suggRow').style.display = 'none'; return; }
@@ -598,7 +673,7 @@ function lookTrk() {
   const x = ST.x; if (!x) return; const t = norm($('#fTrk').value), mp = x.map;
   ST.pre = null; ST.extra = {}; ST.note = '';
   if (t.length < 6) return;
-  const pre = x.pre.get(t);
+  const pre = (x.pre.get(t) || [])[0];
   const fill = (sku, imei, ord, shop) => {
     if (sku && !$('#fSku').value.trim()) $('#fSku').value = sku;
     if (imei && !$('#fImei').value.trim()) $('#fImei').value = imei;
@@ -625,8 +700,6 @@ function lookImei() {
   if (!$('#fSku').value.trim() && skus.length === 1) { $('#fSku').value = skus[0]; $('#suggRow').style.display = 'none'; const gr = skuKey(skus[0]).split(' ').find(t => t === 'p' || t === 'b'); return 'SKU repris de la commande de cet IMEI.' + (gr ? ` Grade ${gr.toUpperCase()} d’après la commande : vérifie que c’est bien marqué ${gr.toUpperCase()} sur la boîte.` : ''); }
   if (!skus.includes($('#fSku').value.trim())) showSugg('SKU de cet IMEI dans l’Excel', skus); else $('#suggRow').style.display = 'none';
 }
-$('#fTrk').addEventListener('change', () => { const m = lookTrk(); checkInfo(m); setState('edit'); });
-$('#fTrk').addEventListener('keydown', e => { if (e.key === 'Enter') { const m = lookTrk(); checkInfo(m); setState('edit'); } });
 $('#fImei').addEventListener('input', () => { if (ST.state !== 'edit') return; const m = lookImei(); if (m) { checkInfo(m); setState('edit'); } });
 /* an IMEI scanned into the SKU box goes to the IMEI box (and brings its SKU) */
 $('#fSku').addEventListener('input', () => {
@@ -648,6 +721,8 @@ function beep(kind) {
    Remplit l'IMEI (le SN pour un appareil sans IMEI), coche ID si « Localiser » est activé, propose les SKU du modèle.
    Ne remplace jamais ce qui est déjà tapé. Sans le lecteur, rien ne change. ---------- */
 const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map() };
+/* a code deleted or abandoned: the device that was filling it can fill the next one without being unplugged */
+const devFree = code => { if (code) for (const [k, v] of [...DEV.used]) if (v === code) DEV.used.delete(k); };
 const IPH = { 'iPhone10,1': '8', 'iPhone10,4': '8', 'iPhone10,2': '8 Plus', 'iPhone10,5': '8 Plus', 'iPhone10,3': 'X', 'iPhone10,6': 'X', 'iPhone11,2': 'XS', 'iPhone11,4': 'XS Max', 'iPhone11,6': 'XS Max', 'iPhone11,8': 'XR',
   'iPhone12,1': '11', 'iPhone12,3': '11 Pro', 'iPhone12,5': '11 Pro Max', 'iPhone12,8': 'SE 2020', 'iPhone13,1': '12 mini', 'iPhone13,2': '12', 'iPhone13,3': '12 Pro', 'iPhone13,4': '12 Pro Max',
   'iPhone14,4': '13 mini', 'iPhone14,5': '13', 'iPhone14,2': '13 Pro', 'iPhone14,3': '13 Pro Max', 'iPhone14,6': 'SE 2022', 'iPhone14,7': '14', 'iPhone14,8': '14 Plus', 'iPhone15,2': '14 Pro', 'iPhone15,3': '14 Pro Max',
@@ -723,7 +798,9 @@ function andSkus(d) {
     test = h => (h(n) || h(n + 'p') || h(n + 'a') || h(n + 'pro')) && (h(n + 'p') || h(n + 'pro') || (h(n) && h('pro'))) === pro && h('xl') === xl && (h(n + 'a') || (h(n) && h('a'))) === a;
   } else return [];
   const reg = andRegion(d).toLowerCase(), gb = andGB(d), gk = gb >= 1024 ? gb / 1024 + 'tb' : gb + 'gb';
-  return ST.x.skus.filter(o => { const T = new Set(String(o.key || '').split(' ')); return !['ipad', 'macbook', 'watch', 'tab'].some(x => T.has(x)) && test(x => T.has(x)) && (!gb || T.has(gk)); })
+  /* a Galaxy Tab keeps the SKUs with « tab » (phones never do) */
+  const skip = /^tab\b/.test(name) ? ['ipad', 'macbook', 'watch'] : ['ipad', 'macbook', 'watch', 'tab'];
+  return ST.x.skus.filter(o => { const T = new Set(String(o.key || '').split(' ')); return !skip.some(x => T.has(x)) && test(x => T.has(x)) && (!gb || T.has(gk)); })
     .map(o => ({ s: o.s, r: !!reg && String(o.key).split(' ').includes(reg) })).sort((a, b) => b.r - a.r).slice(0, 12).map(o => o.s);   /* same region first */
 }
 function devShow(d) {
@@ -773,8 +850,12 @@ setTimeout(async () => { try { const w = await (await fetch(DEV.url.replace('/et
 try { const w = JSON.parse(localStorage.getItem(WKEY) || '{}'); $('#wSsid').value = w.ssid || ''; $('#wPwd').value = w.pwd || ''; } catch {}
 ['#wSsid', '#wPwd'].forEach(k => $(k).addEventListener('change', () => { try { localStorage.setItem(WKEY, JSON.stringify({ ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value })); } catch {} }));
 /* QR Android Enterprise : Wi-Fi + français + Test DPC (Google), affiché à l'écran pour être scanné par le téléphone */
+/* the QR holds the Wi-Fi password: closed by its button, or by itself after 5 minutes */
+let QR_T = 0;
+const qrHide = () => { clearTimeout(QR_T); $('#qrBox').style.display = 'none'; $('#qrSvg').innerHTML = ''; };
+$('#qrClose').addEventListener('click', qrHide);
 async function qrShow() {
-  const box = $('#qrBox'); if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+  const box = $('#qrBox'); if (box.style.display !== 'none') { qrHide(); return; }
   let ssid = $('#wSsid').value.trim(), pwd = $('#wPwd').value;
   if (!ssid || !pwd) { try { const w = await (await fetch(DEV.url.replace('/etat', '/wifi-qr'), { cache: 'no-store', signal: AbortSignal.timeout(8000) })).json(); if (!ssid) ssid = w.ssid || ''; if (!pwd && ssid === w.ssid) pwd = w.pwd || ''; } catch {} }
   if (!ssid) return msg('Pas de Wi-Fi : tape son nom et son mot de passe dans les cases (ou lance le lecteur, qui lit celui du PC).', 'warn');
@@ -789,6 +870,7 @@ async function qrShow() {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c + b} ${r + b}h1v1h-1z`;
   $('#qrSvg').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * b} ${n + 2 * b}" shape-rendering="crispEdges" style="width:100%;height:auto;background:#fff"><path d="${p}" fill="#000"/></svg>`;
   $('#qrSsid').textContent = '« ' + ssid + ' »' + (pwd ? '' : ' (sans mot de passe)'); box.style.display = '';
+  clearTimeout(QR_T); QR_T = setTimeout(qrHide, 5 * 60e3);
 }
 $('#bQr').addEventListener('click', qrShow);
 $('#dev').addEventListener('click', e => { if (e.target.closest('#devQr')) qrShow(); });
@@ -800,7 +882,7 @@ $('#dev').addEventListener('click', async e => {
   if (!confirm('Activer l’iPhone et passer tous ses écrans de démarrage (comme 3uTools) ?\nÀ faire seulement sur un iPhone remis à zéro, qui sera formaté après les tests.' + (d.fmip === true ? '\n\n« Localiser » est activé : Apple refusera sûrement.' : '') + '\nWi-Fi : ' + ($('#wSsid').value.trim() || ($('#wSsid').placeholder !== 'Nom du Wi-Fi' ? $('#wSsid').placeholder + ' (celui du PC)' : 'celui du PC, s’il en a un')))) return;
   DEV_ACT = true; e.target.disabled = true; e.target.textContent = 'En cours… (jusqu’à 2 min)';
   let r = null; try { r = await (await fetch(DEV.url.replace('/etat', '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify({ ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value }), signal: AbortSignal.timeout(240000) })).json(); } catch {}
-  DEV_ACT = false;
+  DEV_ACT = false; if (DEV.last) devShow(DEV.last);   /* the button comes back at once, not at the next reading */
   msg(r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.', r && r.ok ? 'ok' : 'warn');
 });
 $('#dev').addEventListener('click', e => {
@@ -834,11 +916,13 @@ $('#bNew').onclick = () => {
   if (ST.pr && ST.state === 'edit' && ST.pr.code === ST.cur.code) { if (!confirm('L’étiquette ' + ST.cur.code + ' est imprimée mais la ligne n’est pas encore copiée. Elle reste dans l’historique (bouton « Copier »). Passer au suivant ?')) return; }
   else if (ST.state === 'edit' && filled() && !confirm('Le code ' + ST.cur.code + ' n’a pas été imprimé. L’abandonner ?')) return;
   ST.pr = null;
+  if (ST.cur && ST.cur.code && !ST.mod && !DB.list.some(e => e.code === ST.cur.code)) devFree(ST.cur.code);   /* abandoned, never registered */
   const code = nextCode(); if (!code) return msg('Je n’arrive pas à calculer le code suivant.', 'err');
   ST.mod = null;
   ST.cur = { code };
-  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); $('#fDate').value = today();
+  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); $('#fDate').value = today();
   msg(''); setState('edit'); $('#fTrk').focus();
+  if (DEV.last) devApply(DEV.last);   /* a device already plugged in: read now, not at the next tick */
 };
 /* an IMEI already seen is normal (some phones come back many times): shown as information only.
    A tracking number already registered usually means the same parcel twice: asks before printing. */
@@ -861,13 +945,18 @@ function checkInfo(note) {
 const C128 = ['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
 function code128(txt) {
   const s = String(txt).replace(/[^\x20-\x7e]/g, ''); if (!s) return '';
-  /* digits (an IMEI) in set C, two digits per symbol: about 40 % narrower, so the bars are wider on the small DYMO label
-     and the scanners read it (an odd first digit in set B, then set C) */
-  let codes;
-  if (/^\d{4,}$/.test(s)) {
-    const odd = s.length % 2 === 1; codes = odd ? [104, s.charCodeAt(0) - 32, 99] : [105];
-    for (let i = odd ? 1 : 0; i < s.length; i += 2) codes.push(+s.slice(i, i + 2));
-  } else { codes = [104]; for (const ch of s) codes.push(ch.charCodeAt(0) - 32); }
+  /* runs of 4 digits or more in set C (two digits per symbol: bars about 40 % wider on the small DYMO label),
+     letters in set B; an odd digit before a run stays in set B. IMEI, JJD01…, XX…JB, 1Z…: all get wider bars */
+  const codes = []; let cur = '', i = 0;
+  const digits = j => { let k = j; while (k < s.length && s[k] >= '0' && s[k] <= '9') k++; return k - j; };
+  const to = set => { if (cur !== set) { codes.push(cur ? (set === 'C' ? 99 : 100) : (set === 'C' ? 105 : 104)); cur = set; } };
+  while (i < s.length) {
+    let d = digits(i);
+    if (d >= 4) {
+      if (d % 2) { to('B'); codes.push(s.charCodeAt(i) - 32); i++; d--; }
+      to('C'); for (let k = 0; k < d; k += 2) codes.push(+s.slice(i + k, i + k + 2)); i += d;
+    } else { to('B'); codes.push(s.charCodeAt(i) - 32); i++; }
+  }
   let sum = codes[0]; for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
   codes.push(sum % 103, 106);
   let x = 10, bars = ''; const pat = codes.map(c => C128[c]).join('');
@@ -894,7 +983,9 @@ function labelHtml(e, u) {
   /* code and SKU large; the barcode keeps a fixed small height (it was taking the whole label) */
   if (LO.code) parts.push(`<div class="lc" style="font-size:${(LO.bar ? 26 : 32) * (lines < 2 ? 1.25 : 1)}${u}">${esc(e.code)}</div>`);
   /* the SKU on one line when it can: its size follows its length (a long SKU gets smaller, never under the barcode) */
-  const sk = String(e.sku || ''), sf = Math.max(9, Math.min(15 * big, 200 / (0.56 * Math.max(1, sk.length))));
+  /* width of the SKU in « latin letters »: a Chinese / full-width character is about 1.8 times as wide */
+  const sk = String(e.sku || ''), skw = [...sk].reduce((w, ch) => w + (/[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(ch) ? 1.8 : 1), 0);
+  const sf = Math.max(9, Math.min(15 * big, 200 / (0.56 * Math.max(1, skw))));
   if (LO.sku) parts.push(`<div class="ls" style="flex:none;font-size:${sf.toFixed(1)}${u};margin-top:2${u};max-height:${(sf * 2.3).toFixed(1)}${u}">${esc(sk)}</div>`);
   const ex = [LO.trk && e.trk && e.trk !== bc ? e.trk : '', LO.date ? wpsDate(e.date) : ''].filter(Boolean).join('   ');
   if (ex) parts.push(`<div class="lx" style="font-size:${9 * big}${u};margin-top:1${u}">${esc(ex)}</div>`);
@@ -921,7 +1012,12 @@ function curEntry() {
   return { code: ST.cur.code, sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim(), shop: (ST.extra || {}).shop || '' };
 }
 /* a row announced by the client (prepared in its Excel) for this tracking number: the line goes on that row */
-function attachPre(e) { if (ST.pre && !e.rowNum) { e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? ''); ST.x.pre.delete(norm(e.trk)); } }
+function attachPre(e) {
+  if (!ST.pre || e.rowNum) return;
+  e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? '');
+  /* only this row leaves the announced rows: the other devices of the same parcel stay */
+  const k = norm(e.trk), a = (ST.x.pre.get(k) || []).filter(r => r !== ST.pre && r._r !== ST.pre._r); if (a.length) ST.x.pre.set(k, a); else ST.x.pre.delete(k);
+}
 /* what the label shows: a change after printing means the label is no longer right */
 const labelSig = e => [e.code, e.sku, e.imei, e.trk, e.date].join('|');
 /* 1) « Imprimer » prints only: the code is kept (never given again) but nothing is validated; the fields stay open */
@@ -930,9 +1026,10 @@ $('#bPrint').onclick = async () => {
   if (ST.mod) return saveMod();
   const code = ST.cur.code, again = ST.pr && ST.pr.code === code;
   if (!again) {
+    syncAll();
     if (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
     const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nImprimer quand même ?')) return;
-    DB.used.push(code); saveAll();
+    useCode(code); saveAll();
   }
   /* printed = kept in the history right away (line not copied yet); « Valider » completes this same entry and copies it */
   let e;
@@ -948,9 +1045,12 @@ $('#bValid').onclick = async () => {
   if (!filled() || ST.mod) return;
   const code = ST.cur.code, lab = !!ST.pr && ST.pr.code === code;
   /* validated without printing: the code is reserved here (never given again), as « Imprimer » does */
+  if (!lab) syncAll();
   if (!lab && (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code)))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
   const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nValider quand même ?')) return;
-  if (!lab) DB.used.push(code);
+  if (!lab) useCode(code);
+  /* the printed line was deleted meanwhile (other tab): it comes back, newer than the deletion */
+  if (lab && ST.pr.e && !DB.list.includes(ST.pr.e)) { ST.pr.e.at = new Date().toISOString(); DB.list.push(ST.pr.e); useCode(code); }
   const e = lab && ST.pr.e ? Object.assign(ST.pr.e, curEntry(), { printed: true }) : { ...curEntry(), printed: true, at: new Date().toISOString(), noLabel: true };
   /* the label was printed with other information (SKU, IMEI…): offered to print it again before validating */
   const changed = lab && labelSig(e) !== ST.pr.sig, again = changed && confirm('Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de ' + code + '.\n\nRéimprimer l’étiquette corrigée ?');
@@ -985,36 +1085,14 @@ function lineOf(e) {
   if (e.rowVals) for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
   return Array.from(a, v => String(v ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t');
 }
-/* pasted as plain text, the WPS turns a 15-digit IMEI into text with a ' in front: copied as a small table instead,
-   each cell marked as text (mso-number-format:@), so the IMEI lands as it is, without the ' */
-function htmlOf(lines) {
-  /* every cell typed as text the way Excel / WPS write it themselves (x:str + mso-number-format:"\@"),
-     so a 15-digit IMEI is pasted as text, without the ' that the WPS adds to long numbers */
-  const td = v => `<td x:str style='mso-number-format:"\\@"'>${esc(v)}</td>`;
-  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>td{mso-number-format:"\\@";}</style></head><body><table>'
-    + lines.map(l => '<tr>' + l.split('\t').map(td).join('') + '</tr>').join('') + '</table></body></html>';
-}
-/* copy mode, remembered on this PC: plain text (what worked first) or a text-typed table (to avoid the ' before the IMEI) */
-const CMKEY = 'colisRetour.copyMode';
-let CM = 'text';
 async function copyText(t) {
   /* same fix as on the Stock DJTECH site: Windows line ends and a line end after the last line, so the WPS takes it
      as table data and leaves the IMEI as it is (without, it put a ' in front of the IMEI) */
   t = t.split('\n').map(l => l.split('\t').map(v => String(v).replace(/^'+/, '')).join('\t')).join('\r\n') + '\r\n';
-  if (CM !== 'table') {
-    try { await navigator.clipboard.writeText(t); return true; } catch {}
-    const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select();
-    let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok;
-  }
-  const html = htmlOf(t.split('\n'));
-  try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([t], { type: 'text/plain' }) })]); return true; } catch {}
-  let ok = false;
-  const onCopy = e => { e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', t); e.preventDefault(); ok = true; };
-  document.addEventListener('copy', onCopy); try { document.execCommand('copy'); } catch {} document.removeEventListener('copy', onCopy);
-  if (ok) return true;
-  try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+  try { await navigator.clipboard.writeText(t); return true; } catch {}
+  const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok;
 }
-document.querySelectorAll('input[name=cm]').forEach(r => { r.checked = r.value === CM; r.onchange = () => { CM = r.value; try { localStorage.setItem(CMKEY, CM); } catch {} }; });
 $('#bCopy').onclick = async () => {
   const e = ST.cur; if (!e || !e.printed) return;
   if (await copyText(lineOf(e))) { e.copied = true; saveAll(); setState('copied'); renderList(); msg('Ligne ' + e.code + ' copiée : ' + pasteWhere(e), 'ok'); }
@@ -1030,6 +1108,7 @@ function startMod(code) {
   const ent = DB.list.find(x => x.code === code); if (!ent) return;
   if (ST.state === 'edit' && !ST.mod && filled() && !confirm('Le code ' + ST.cur.code + (ST.pr && ST.pr.code === ST.cur.code ? ' est imprimé mais pas validé' : ' n’a pas été imprimé') + '. L’abandonner pour modifier ' + code + ' ?')) return;
   ST.pr = null;
+  if (ST.cur && ST.cur.code && !ST.mod && !DB.list.some(e => e.code === ST.cur.code)) devFree(ST.cur.code);
   ST.mod = ent; ST.cur = ent; ST.pre = null; ST.extra = { shop: ent.shop }; ST.note = '';
   $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); $('#fDate').value = ent.date || today();
   SEG.idl = ent.idl || ''; SEG.pw = ent.pw || ''; SEG.dp = (ent.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
@@ -1037,15 +1116,26 @@ function startMod(code) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 async function saveMod() {
+  const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nEnregistrer quand même ?')) return;
   const e = ST.mod, old = { sku: e.sku, imei: e.imei };
   Object.assign(e, { sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim() });
   const copied = await copyText(lineOf(e)); e.copied = copied; saveAll();
   ST.mod = null; ST.cur = e; ST.last = e; setState(copied ? 'copied' : 'printed'); renderList();
   msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + (e.rowNum ? ' (ligne ' + e.rowNum + ')' : '') + '.' : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
 }
+/* « Annuler la modification »: leaves the line as it was */
+$('#bCancelMod').onclick = () => {
+  if (!ST.mod) return; const code = ST.mod.code;
+  ST.mod = null; ST.cur = null; ST.pre = null; ST.trkDone = '';
+  ['#fSku', '#fImei', '#fTrk', '#fTrk2', '#fOrd'].forEach(k => $(k).value = ''); SEG.idl = ''; SEG.pw = ''; SEG.dp = []; $('#suggRow').style.display = 'none';
+  setState('idle'); msg('Modification de ' + code + ' annulée : la ligne n’a pas changé.', 'ok');
+};
 window.addEventListener('beforeunload', ev => { if (DB.list.some(x => x.printed && !x.copied) || (ST.pr && ST.state === 'edit')) { ev.preventDefault(); ev.returnValue = ''; } });
 function renderList() {
-  $('#list').innerHTML = DB.list.map(e => `<tr><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
+  const nc = DB.list.filter(e => !e.copied).length;
+  $('#listCount').textContent = DB.list.length ? DB.list.length + ' enregistrés · ' + nc + ' non copiés' : '';
+  /* newest first on screen (« Copier toutes les lignes » keeps the order of registration) */
+  $('#list').innerHTML = [...DB.list].reverse().map(e => `<tr${e.printed && !e.noLabel && !e.copied ? ' class="nc"' : ''}><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
   $('#bCopyAll').disabled = !DB.list.length;
 }
 /* a line registered by mistake: it leaves the list and its code is freed. If it was the last code, « Nouveau » gives it again;
@@ -1057,7 +1147,10 @@ $('#list').addEventListener('click', async e => {
   const b = e.target.closest('button.del'); if (!b) return;
   const code = b.dataset.code, ent = DB.list.find(x => x.code === code); if (!ent) return;
   if (!confirm(`Supprimer ${code} (${ent.sku}) ?\n\n• Jette les étiquettes déjà imprimées avec ce code.` + (ent.copied ? '\n• La ligne a déjà été copiée : si elle est collée dans le WPS, supprime-la aussi là-bas.' : ''))) return;
-  DB.list = DB.list.filter(x => x.code !== code); DB.used = DB.used.filter(c => c !== code); saveAll();
+  DB.list = DB.list.filter(x => x.code !== code); DB.used = DB.used.filter(c => c !== code); (DB.del || (DB.del = {}))[code] = new Date().toISOString(); saveAll();
+  /* a row announced by the client goes back to the announced rows: scanning its tracking number finds it again */
+  if (ST.x && ent.rowNum && ent.rowVals && ent.trk) { const r = [...ent.rowVals]; r._r = ent.rowNum; const k = norm(ent.trk); ST.x.pre.set(k, [r, ...(ST.x.pre.get(k) || []).filter(o => o._r !== r._r)]); }
+  devFree(code);
   if (ST.last && ST.last.code === code) ST.last = null;
   if (ST.cur && ST.cur.code === code) { ST.cur = null; setState('idle'); } else setState(ST.state || 'idle');
   renderList();
@@ -2349,7 +2442,7 @@ const D = {
   // enregistrement
   'Enregistrement colis retour': '退货包裹登记', 'Code du colis': '包裹编码', 'Clique « Nouveau »': '点“新建”', 'Nouveau': '新建',
   'N° de suivi': '物流单号', 'IMEI / SN': 'IMEI / 序列号', '(ou n° de suivi)': '（或物流单号）', 'N° de commande': '订单号', '2e n° DHL': '第二个 DHL 单号', '(si besoin)': '（需要时）',
-  'Cas spécial': '特殊情况', 'Colis vide · 空包裹': '空包裹', 'Mauvais modèle': '发错型号', 'Neuf, jamais ouvert': '未拆封', '未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)': '未拆封：全新未开封（扫描盒子上的 IMEI）', 'Mauvaise couleur': '发错颜色',
+  'Cas spécial': '特殊情况', 'Colis vide · 空包裹': '空包裹', 'Mauvais modèle': '发错型号', 'Annuler la modification': '取消修改', 'Fermer': '关闭', 'Neuf, jamais ouvert': '未拆封', '未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)': '未拆封：全新未开封（扫描盒子上的 IMEI）', 'Mauvaise couleur': '发错颜色',
   'Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)': '收到空包裹：型号 = 空包裹（括号里保留应收型号）',
   'Allumage': '开机', 'Ne s\'allume pas': '不开机', 'Charge': '充电', 'Ne charge pas': '不充电', 'Redémarrage': '重启', 'Redémarre tout seul': '自动重启',
   'Apparence': '外观', 'Écran rayé': '屏幕划痕', 'Vitre arrière rayée': '后玻璃划痕', 'Écran fissuré': '屏幕碎', 'Bloc écran': '屏幕坏', 'Vitre arrière fissurée': '后玻璃碎', 'Coque rayée': '壳花',
@@ -2404,7 +2497,12 @@ const D = {
   'Badge ou carte sans contact': '门禁卡或非接触卡', 'Appuyer sur chaque bouton': '每个按键都按一下', 'Bouton silencieux': '静音键', 'Tiroir SIM : pastille pas rouge': 'SIM 卡托：防水标签不是红色'
 };
 const R = [
-  [/^Problème à écrire dans 检测出的问题详情 \(en chinois de préférence\) :$/, '要写进“检测出的问题详情”的问题（最好用中文）：'],
+  [/^Problème à écrire dans la colonne des problèmes \(en chinois de préférence\) :$/, '要写进问题那一列的内容（最好用中文）：'],
+  [/^Nom du transporteur :$/, '物流公司名称：'],
+  [/Imprimer quand même \?/, '仍然打印？'], [/Valider quand même \?/, '仍然确认？'], [/Enregistrer quand même \?/, '仍然保存？'],
+  [/^(\d+) enregistrés · (\d+) non copiés$/, '已登记 $1 个 · $2 个未复制'],
+  [/^Modification de (\S+) annulée : la ligne n’a pas changé\.$/, '已取消修改 $1：这一行没有变化。'],
+  [/^Sauvegarde impossible sur ce PC \((.+?)\) : les codes et l’historique risquent d’être perdus\. Copie les lignes maintenant et préviens ton responsable\./, '这台电脑无法保存（$1）：编码和记录可能会丢失。请马上复制这些行并告诉负责人。'],
   [/^Étiquette (\S+) imprimée et gardée dans l’historique\. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne »\.$/, '$1 的标签已打印并保存在记录里。贴上标签，检查设备，然后点“确认并复制这一行”。'],
   [/Appareil (\S+) validé et ligne copiée : /, '$1 已确认，这一行已复制：'], [/^Appareil (\S+) validé\. Clique « Copier la ligne » puis colle-la dans le WPS\./, '$1 已确认。点“复制这一行到 WPS”，然后粘贴到 WPS。'],
   [/Attention : l’étiquette imprimée n’est plus à jour \(« Réimprimer la dernière » pour la refaire\)\./, '注意：打印的标签已经不对了（点“重新打印上一张”重新打印）。'],
@@ -2486,9 +2584,10 @@ function setLang(l) {
   document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'fr'; busy = true; try { walk(document.body); } finally { busy = false; }
   btn.textContent = l === 'zh' ? 'Français' : '中文';
 }
-const nativeConfirm = window.confirm.bind(window), nativeAlert = window.alert.bind(window);
+const nativeConfirm = window.confirm.bind(window), nativeAlert = window.alert.bind(window), nativePrompt = window.prompt.bind(window);
 window.confirm = m => nativeConfirm(LANG === 'zh' ? tr(m) : m);
 window.alert = m => nativeAlert(LANG === 'zh' ? tr(m) : m);
+window.prompt = (m, d) => nativePrompt(LANG === 'zh' ? tr(m) : m, d);
 const btn = document.createElement('button');
 btn.type = 'button'; btn.className = 'noi18n'; btn.title = 'Français / 中文';
 btn.style.cssText = 'position:fixed;top:10px;right:10px;z-index:50;padding:6px 12px;font-weight:700;border-radius:999px';
