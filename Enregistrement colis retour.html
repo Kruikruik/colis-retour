@@ -44,7 +44,7 @@ td.sku{white-space:normal}
 #lopts label{font-weight:400;display:flex;gap:6px;align-items:center}
 #lopts input{width:auto}
 #preview{width:288px;height:144px;border:1px solid var(--line);border-radius:6px;margin-top:6px;background:#fff;overflow:hidden}
-.lab{display:flex;flex-direction:column;align-items:center;text-align:center;width:100%;height:100%;padding:4% 4%;overflow:hidden;font-family:Arial,sans-serif;color:#000}
+.lab{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;height:100%;padding:4% 4%;overflow:hidden;font-family:Arial,sans-serif;color:#000}
 .lab>*{width:100%}
 .lab .lc{font-weight:700;line-height:1}
 .lab .ls,.lab .lx{line-height:1.1;overflow:hidden}
@@ -54,10 +54,12 @@ td.sku{white-space:normal}
   @page{size:50mm 25mm;margin:0}
   html,body{background:#fff;margin:0}
   main{display:none}
+  /* only the labels are printed (not the FR / 中文 button or anything else fixed on the page) */
+  body>*:not(#label){display:none!important}
   /* each label fills the page the DYMO is set to (its label size); one page per copy */
   /* DYMO labels 50 × 25 mm */
   #label{display:block;width:100vw}
-  #label .lab{height:100vh;break-after:page;page-break-after:always}
+  #label .lab{height:100vh;break-after:page;page-break-after:always;transform:translate(var(--dx,0mm),var(--dy,0mm))}
   #label .lab:last-child{break-after:auto;page-break-after:auto}
 }
 </style></head><body>
@@ -761,7 +763,11 @@ const LKEY = 'colisRetour.label';
 let LO = (() => { try { return JSON.parse(localStorage.getItem(LKEY)) || null; } catch { return null; } })() || Object.fromEntries(LOPT.map(o => [o[0], !!o[2]]));
 if (!LO.copies) LO.copies = 2;
 $('#lopts').innerHTML = LOPT.map(o => `<label><input type="checkbox" data-k="${o[0]}" ${LO[o[0]] ? 'checked' : ''}>${o[1]}</label>`).join('')
-  + `<label>Étiquettes par colis <input type="number" id="nCopies" min="1" max="5" value="${+LO.copies || 2}" style="width:64px;padding:4px 6px"> <span class="mut">(téléphone + boîte)</span></label>`;
+  + `<label>Étiquettes par colis <input type="number" id="nCopies" min="1" max="5" value="${+LO.copies || 2}" style="width:64px;padding:4px 6px"> <span class="mut">(téléphone + boîte)</span></label>`
+  + `<label title="Si l’impression est décalée : + vers la droite, − vers la gauche">Décaler → <input type="number" id="lDx" min="-15" max="15" step="0.5" value="${+LO.dx || 0}" style="width:70px;padding:4px 6px"> mm</label>`
+  + `<label title="+ vers le bas, − vers le haut">Décaler ↓ <input type="number" id="lDy" min="-10" max="10" step="0.5" value="${+LO.dy || 0}" style="width:70px;padding:4px 6px"> mm</label>`;
+const lOff = () => { const x = +LO.dx || 0, y = +LO.dy || 0; $('#label').style.setProperty('--dx', x + 'mm'); $('#label').style.setProperty('--dy', y + 'mm'); };
+for (const [id, k] of [['#lDx', 'dx'], ['#lDy', 'dy']]) $(id).addEventListener('input', e => { LO[k] = Math.max(-15, Math.min(15, +e.target.value || 0)); try { localStorage.setItem(LKEY, JSON.stringify(LO)); } catch {} lOff(); preview(); });
 $('#nCopies').addEventListener('input', e => { LO.copies = Math.max(1, Math.min(5, +e.target.value || 2)); try { localStorage.setItem(LKEY, JSON.stringify(LO)); } catch {} });
 $('#lopts').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; LO[k] = e.target.checked; try { localStorage.setItem(LKEY, JSON.stringify(LO)); } catch {} preview(); });
 const wpsDate = d => { const [y, m, j] = String(d).split('-'); return y && m ? `${y}/${+m}/${+j}` : d; };
@@ -782,8 +788,10 @@ function preview() {
     : { code: (ST.x ? ST.x.prefix : 'M6-') + '46-053', sku: 'iPhone 15 128 GB Black - CN', imei: '351848756837149', trk: 'XX127967886JB', date: today() };
   /* the preview box is 144 px high: 1% of the label height = 1.44 px */
   $('#preview').innerHTML = labelHtml(e, 'px').replace(/(\d+(?:\.\d+)?)px/g, (m, n) => (n * 1.44).toFixed(1) + 'px');
+  /* the shift set for the printer, shown on the preview (144 px = 25 mm) */
+  const L0 = $('#preview .lab'); if (L0) L0.style.transform = `translate(${(+LO.dx || 0) * 5.76}px,${(+LO.dy || 0) * 5.76}px)`;
 }
-function printLabel(e) { const n = Math.max(1, Math.min(5, +LO.copies || 2)); $('#label').innerHTML = labelHtml(e, 'vh').repeat(n); window.print(); }
+function printLabel(e) { const n = Math.max(1, Math.min(5, +LO.copies || 2)); $('#label').innerHTML = labelHtml(e, 'vh').repeat(n); lOff(); window.print(); }
 preview();
 
 /* the entry from what is on screen */
@@ -2190,6 +2198,7 @@ return {QRCode:R("index"),L:R("QRErrorCorrectLevel")};})();
 /* ---------- Français / 中文 : bouton en haut à droite, retenu sur ce PC. Traduit l'écran sans toucher aux données ni à l'Excel. ---------- */
 (function () {
 const D = {
+  'Décaler →': '左右移动 →', 'Décaler ↓': '上下移动 ↓', 'Si l’impression est décalée : + vers la droite, − vers la gauche': '打印偏了：+ 往右，− 往左', '+ vers le bas, − vers le haut': '+ 往下，− 往上',
   'Boutons': '按键', 'Bouton power HS': '开关键不工作',
   'Écran noir': '黑屏', 'Écran noir principal': '大屏不显示', 'Écran noir secondaire': '小屏不显示',
   'Valider et copier la ligne': '确认并复制这一行', 'Réimprimer l’étiquette': '重新打印标签', '3. Validé (ligne copiée)': '3. 已确认（已复制这一行）',
