@@ -173,6 +173,7 @@ $GENERIC = 'USB|Composite|Modem|ADB|Interface|Serial|série|Port|Diag|RmNet|NDIS
 
 # Samsung : son port « modem » (COM) répond à des questions AT en lecture seule, comme le lisent les outils Samsung :
 # AT+DEVCONINFO (modèle, n° de série, IMEI) puis AT+CGSN (IMEI). Rien n'est modifié sur le téléphone.
+$script:AndTry = @{}
 function Read-AT([string]$port) {
   $buf = ''
   try {
@@ -219,7 +220,14 @@ function Get-Android {
     if (-not $sn -and $id -match '^USB\\VID_[0-9A-Fa-f]{4}&PID_[0-9A-Fa-f]{4}\\([^\\&]{6,})$') { $sn = $Matches[1] }
   }
   $key = 'android:' + $(if ($sn) { $sn } else { $vid })
-  if ($script:Cur.udid -eq $key -and $script:Cur.state -eq 'android') { return $script:Cur }
+  # même téléphone : on garde ce qui est lu, sauf si l'IMEI manque (port modem pas encore prêt, occupé, réponse en retard) :
+  # nouvel essai toutes les 4 s, 8 fois au plus, sans débrancher
+  if ($script:Cur.udid -eq $key -and $script:Cur.state -eq 'android') {
+    if ($script:Cur.imei -or $vid -ne '04E8') { return $script:Cur }
+    $n = [int]$script:AndTry[$key]
+    if ($n -ge 8 -or ((Get-Date) - [datetime]$script:Cur.at).TotalSeconds -lt 4) { return $script:Cur }
+    $script:AndTry[$key] = $n + 1
+  } else { $script:AndTry = @{ $key = 1 } }
   $names = @($all | ForEach-Object { [string]$_.Name } | Where-Object { $_ -and $_ -notmatch $GENERIC } | Select-Object -Unique)
   $texts = @($all | ForEach-Object { [string]$_.Name; [string]$_.DeviceID })
   # propriétés du téléphone vu par Windows (une fois par branchement) : on y cherche le modèle (ex. SM-S931B)
@@ -231,16 +239,24 @@ function Get-Android {
   $model = $null; $com = $null
   foreach ($t in ($texts + $props)) {
     if (-not $model -and $t -match '\b(SM-[A-Z]\d{3}[A-Z0-9]*)') { $model = $Matches[1] }
-    if (-not $com -and $t -match '\((COM\d+)\)') { $com = $Matches[1] }
   }
+  # les ports COM du téléphone : celui qui s'appelle « Modem » d'abord (un Samsung peut en montrer plusieurs)
+  $coms = @(@($all | Where-Object { [string]$_.Name -match 'modem' } | ForEach-Object { [string]$_.Name }) + @($all | ForEach-Object { [string]$_.Name }) |
+    ForEach-Object { if ($_ -match '\((COM\d+)\)') { $Matches[1] } } | Select-Object -Unique)
+  $coms = @($coms | Select-Object -First 2); if ($coms.Count) { $com = $coms[0] }
   # nom du téléphone (souvent celui choisi par son propriétaire, ex. « S25 de Jason ») ; le modèle vient de SM-xxxx quand il est là
   $fn = @($props | Where-Object { $_ -match '^DEVPKEY_Device_FriendlyName = (.+)$' } | ForEach-Object { ($_ -split ' = ', 2)[1] } | Where-Object { $_ -notmatch $GENERIC })
   $names = @($fn + $names | Select-Object -Unique)
   $name = ($names | Where-Object { $_ -match 'Galaxy|Pixel|Redmi|Xiaomi|POCO|OnePlus|Moto|Xperia|Nothing|Honor|Oppo|Vivo|S\d{2}' } | Select-Object -First 1)
   if (-not $name) { $name = $names | Select-Object -First 1 }
   $imei = $null; $imei2 = $null; $csc = $null
-  if ($com -and $vid -eq '04E8') {
-    $at = Read-AT $com; $script:Raw.android.at = $at
+  if ($coms.Count -and $vid -eq '04E8') {
+    $at = ''
+    foreach ($c in $coms) {
+      $a1 = Read-AT $c; $at += "[$c] $a1`n"
+      if ($a1 -match 'IMEI\((\d{15})\)' -or $a1 -match '(?m)^\D*(\d{15})\s*$') { $com = $c; break }
+    }
+    $script:Raw.android.at = $at
     if ($at -match 'IMEI\((\d{15})\)') { $imei = $Matches[1] } elseif ($at -match '(?m)^\D*(\d{15})\s*$') { $imei = $Matches[1] }
     if (-not $model -and $at -match 'MN\((SM-[A-Z0-9]+)\)') { $model = $Matches[1] }
     if (-not $sn -and $at -match '\bSN\(([A-Z0-9]+)\)') { $sn = $Matches[1] }
@@ -256,6 +272,7 @@ function Poll {
   if ($ids.Count -eq 0) {
     $a = Get-Android
     if ($a) {
+      if ($script:Cur.udid -eq $a.udid -and $a.imei -and -not $script:Cur.imei) { Write-Host ((Get-Date).ToString('HH:mm:ss') + '           IMEI lu : ' + $a.imei) -ForegroundColor Green }
       if ($script:Cur.udid -ne $a.udid) { Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Android branché : ' + $a.brand + ' ' + $a.name + ' ' + $a.model + '  SN ' + $a.sn + '  IMEI ' + $(if ($a.imei) { $a.imei } else { 'non lu (*#06# ou la boîte)' })) -ForegroundColor Green }
       $script:Cur = $a; return
     }

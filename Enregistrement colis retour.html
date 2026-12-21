@@ -62,7 +62,8 @@ td.sku{white-space:normal}
   #label .pg{position:relative;width:25mm;height:54mm;overflow:hidden;break-after:page;page-break-after:always}
   #label .pg:last-child{break-after:auto;page-break-after:auto}
   /* sizes in mm (not in % of the window): the same whatever Chrome's print settings; the shift set on the page is along the label */
-  #label .lab{position:absolute;left:0;top:0;width:54mm;height:25mm;transform-origin:0 0;transform:translate(25mm,0) rotate(90deg) translate(var(--dx,0mm),var(--dy,0mm))}
+  /* a margin the DYMO can print in: the side under the IMEI is cut by the printer, so it gets more room */
+  #label .lab{padding:1.5mm 2mm 3.5mm;position:absolute;left:0;top:0;width:54mm;height:25mm;transform-origin:0 0;transform:translate(25mm,0) rotate(90deg) translate(var(--dx,0mm),var(--dy,0mm))}
 }
 </style></head><body>
 <main>
@@ -636,6 +637,10 @@ function devShow(d) {
     : esc(T[d.state] || d.message || '');
 }
 function devApply(d) {
+  /* Samsung whose IMEI came a few seconds later (the reader tries its modem port again): put in the box when still empty */
+  if (ST.state === 'edit' && d.state === 'android' && d.udid && d.imei && DEV.used.get(d.udid) === ST.cur.code && !$('#fImei').value.trim()) {
+    $('#fImei').value = d.imei; beep('ok'); const m = lookImei(); checkInfo(['IMEI lu sur le téléphone branché.', m].filter(Boolean).join(' ')); setState('edit'); return;
+  }
   if (ST.state === 'edit' && d.state === 'android' && d.udid && !DEV.used.has(d.udid)) {   /* Android: only the SKUs of the model, the IMEI is scanned */
     DEV.used.set(d.udid, ST.cur.code); const notes = [];
     if (d.imei) { const cur = norm($('#fImei').value); if (!cur) { $('#fImei').value = d.imei; beep('ok'); notes.push('IMEI lu sur le téléphone branché.'); const m = lookImei(); if (m) notes.push(m); } else if (cur !== norm(d.imei)) notes.push(`Attention : l’IMEI tapé (${cur}) n’est pas celui du téléphone branché (${d.imei}).`); }
