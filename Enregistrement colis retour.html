@@ -399,14 +399,14 @@ td.sku{white-space:normal}
   <div class="row" id="suggRow" style="display:none"><label></label><div id="sugg" class="seg"></div></div>
 
   <div class="sec-div diag"><span class="sdot"></span><span>État &amp; défauts</span></div>
-  <div class="row"><label>Allumage</label><div class="seg" data-f="pw"><button type="button" data-v="不开机">Ne s'allume pas</button></div></div>
+  <div class="row"><label>Allumage</label><div class="seg" data-f="pw"><button type="button" data-v="不开机">Ne s'allume pas</button><button type="button" data-v="无法激活" title="无法激活">Activation impossible</button></div></div>
   <div class="row"><label>Charge</label><div class="seg multi" data-f="dp"><button type="button" data-v="不充电">Ne charge pas</button></div></div>
-  <div class="row"><label>Redémarrage</label><div class="seg multi" data-f="dp"><button type="button" data-v="自动重启">Redémarre tout seul</button></div></div>
+  <div class="row"><label>Redémarrage</label><div class="seg multi" data-f="dp"><button type="button" data-v="重启" title="重启">Redémarre tout seul</button></div></div>
   <div class="row"><label>Boutons</label><div class="seg multi" data-f="dp"><button type="button" data-v="开关键不工作" title="开关键不工作">Bouton power HS</button></div></div>
   <div class="row"><label>Écran noir</label><div class="seg multi" data-f="dp"><button type="button" data-v="黑屏" title="黑屏 (téléphone à un seul écran)">Écran noir</button><button type="button" data-v="大屏不显示" title="大屏不显示 (Flip / Fold : grand écran intérieur)">Flip / Fold : principal</button><button type="button" data-v="小屏不显示" title="小屏不显示 (Flip / Fold : petit écran extérieur)">Flip / Fold : secondaire</button></div></div>
-  <div class="row"><label>ID</label><div class="seg" data-f="idl"><button type="button" data-v="有id">ID</button><button type="button" data-v="有密码">Code</button></div></div>
+  <div class="row"><label>ID</label><div style="display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center"><div class="seg" data-f="idl"><button type="button" data-v="有id">ID</button><button type="button" data-v="有密码">Code</button><button type="button" data-v="无基带" title="无基带">Pas de baseband</button></div><span class="mut noi18n" id="idAuto"></span></div></div>
   <div class="row"><label>Apparence</label><div class="seg multi" data-f="dp"><button type="button" data-v="屏幕划痕">Écran rayé</button><button type="button" data-v="后玻璃划痕">Vitre arrière rayée</button><button type="button" data-v="屏幕碎">Écran fissuré</button><button type="button" data-v="屏幕坏">Bloc écran</button><button type="button" data-v="后玻璃碎">Vitre arrière fissurée</button><button type="button" data-v="壳花">Coque rayée</button></div></div>
-  <div class="row"><label>Autres problèmes</label><div><select id="dpMore" class="noi18n" style="max-width:100%"><option value="">+ Autre problème… / 其他问题…</option><optgroup label="Écran"><option value="屏爆">Écran explosé · 屏爆</option><option value="屏幕不显示">Écran ne s’affiche pas · 屏幕不显示</option><option value="白屏">Écran blanc · 白屏</option><option value="屏幕亮线">Lignes sur l’écran · 屏幕亮线</option><option value="屏幕色块">Taches de couleur · 屏幕色块</option><option value="花屏">Écran brouillé · 花屏</option><option value="屏闪">Écran qui clignote · 屏闪</option><option value="屏幕色彩异常">Couleurs anormales · 屏幕色彩异常</option><option value="屏幕无触摸">Tactile ne marche pas · 屏幕无触摸</option><option value="屏幕触摸问题">Tactile par endroits · 屏幕触摸问题</option><option value="屏幕误触">Tactile tout seul · 屏幕误触</option><option value="屏幕脱胶">Écran décollé · 屏幕脱胶</option><option value="屏幕凹凸不平">Écran pas plat / bombé · 屏幕凹凸不平</option><option value="屏幕凸出">Écran qui ressort · 屏幕凸出</option><option value="前后玻璃碎">Avant et arrière fissurés · 前后玻璃碎</option><option value="更换过屏幕">Écran déjà changé · 更换过屏幕</option><option value="屏幕弹窗">Message « écran inconnu » · 屏幕弹窗</option></optgroup><optgroup label="Démarrage / blocage"><option value="只显示图标">Bloqué sur le logo · 只显示图标</option><option value="白苹果">Bloqué sur la pomme · 白苹果</option><option value="反复重启">Redémarre en boucle · 反复重启</option><option value="刷机界面">Écran de restauration / flash · 刷机界面</option><option value="需登陆之前的账户">Demande l’ancien compte (iCloud / Google) · 需登陆之前的账户</option><option value="网络锁">Bloqué opérateur (simlock) · 网络锁</option><option value="区域锁">Bloqué région · 区域锁</option><option value="不显示imei">IMEI non affiché · 不显示imei</option><option value="电池弹窗">Message batterie · 电池弹窗</option><option value="相机弹窗">Message caméra · 相机弹窗</option><option value="faceid弹窗">Message Face ID · faceid弹窗</option><option value="温度弹窗">Message température · 温度弹窗</option><option value="发热">Chauffe · 发热</option></optgroup><optgroup label="Flip / Fold"><option value="大屏屏爆">Grand écran explosé · 大屏屏爆</option><option value="大屏无触摸">Grand écran : tactile HS · 大屏无触摸</option><option value="大屏亮线">Grand écran : lignes · 大屏亮线</option><option value="大屏色块">Grand écran : taches · 大屏色块</option><option value="大屏花屏">Grand écran brouillé · 大屏花屏</option><option value="大屏划痕">Grand écran rayé · 大屏划痕</option><option value="小屏划痕">Petit écran rayé · 小屏划痕</option><option value="小屏碎">Petit écran fissuré · 小屏碎</option><option value="内屏碎">Écran intérieur fissuré · 内屏碎</option><option value="折叠处气泡">Bulle au pli · 折叠处气泡</option><option value="大屏边框破损">Bordure grand écran cassée · 大屏边框破损</option><option value="折叠异常">Charnière anormale · 折叠异常</option></optgroup><optgroup label="Dos / châssis"><option value="后玻璃脱胶">Vitre arrière décollée · 后玻璃脱胶</option><option value="后玻璃脱落">Vitre arrière tombée · 后玻璃脱落</option><option value="后相玻璃碎">Vitre caméra arrière cassée · 后相玻璃碎</option><option value="后相钢圈脱落">Contour caméra décollé · 后相钢圈脱落</option><option value="钢圈花">Contour caméra rayé · 钢圈花</option><option value="严重壳花">Coque très rayée · 严重壳花</option><option value="摔痕">Traces de chute · 摔痕</option><option value="机身弯">Châssis tordu · 机身弯</option><option value="电池鼓包">Batterie gonflée · 电池鼓包</option><option value="摇晃有响动">Bruit quand on secoue · 摇晃有响动</option><option value="手机异常轻">Anormalement léger · 手机异常轻</option><option value="无卡槽">Pas de tiroir SIM · 无卡槽</option><option value="卡槽变形">Tiroir SIM tordu · 卡槽变形</option><option value="卡槽颜色不一致">Tiroir SIM d’une autre couleur · 卡槽颜色不一致</option></optgroup><optgroup label="Charge / boutons"><option value="尾插不充电">Prise de charge HS · 尾插不充电</option><option value="尾插变形">Prise de charge tordue · 尾插变形</option><option value="尾插充电不稳定">Charge instable · 尾插充电不稳定</option><option value="充不进电">Charge mais batterie ne monte pas · 充不进电</option><option value="可充电黑屏">Charge mais écran noir · 可充电黑屏</option><option value="开关键无按压">Bouton power sans clic · 开关键无按压</option><option value="音量上键不工作">Volume + HS · 音量上键不工作</option><option value="音量下键不工作">Volume − HS · 音量下键不工作</option><option value="音量上键无按压">Volume + sans clic · 音量上键无按压</option><option value="静音键坏">Bouton silencieux HS · 静音键坏</option></optgroup><optgroup label="Fonctions"><option value="不读卡">Ne lit pas la SIM · 不读卡</option><option value="插卡无服务">SIM : pas de réseau · 插卡无服务</option><option value="faceid不可用">Face ID HS · faceid不可用</option><option value="前相打不开">Caméra avant ne s’ouvre pas · 前相打不开</option><option value="后相打不开">Caméra arrière ne s’ouvre pas · 后相打不开</option><option value="前相进灰">Poussière caméra avant · 前相进灰</option><option value="后摄有灰">Poussière caméra arrière · 后摄有灰</option><option value="电筒打不开">Lampe HS · 电筒打不开</option><option value="震动异常">Vibreur anormal · 震动异常</option><option value="听筒没声音">Écouteur muet · 听筒没声音</option><option value="wifi打不开">Wi-Fi ne s’allume pas · wifi打不开</option><option value="无法还原">Impossible à réinitialiser · 无法还原</option></optgroup><optgroup label="Colis"><option value="未拆封">Neuf, pas ouvert (scellé) · 未拆封</option><option value="配件齐全">Accessoires complets · 配件齐全</option><option value="无数据线">Sans câble · 无数据线</option></optgroup><option value="__free">Autre (je l’écris moi-même)… / 自己写…</option></select><div id="dpChips" class="chips"></div></div></div>
+  <div class="row"><label>Autres problèmes</label><div><select id="dpMore" class="noi18n" style="max-width:100%"><option value="">+ Autre problème… / 其他问题…</option><optgroup label="Écran"><option value="屏爆">Écran explosé · 屏爆</option><option value="屏幕不显示">Écran ne s’affiche pas · 屏幕不显示</option><option value="白屏">Écran blanc · 白屏</option><option value="屏幕亮线">Lignes sur l’écran · 屏幕亮线</option><option value="屏幕色块">Taches de couleur · 屏幕色块</option><option value="花屏">Écran brouillé · 花屏</option><option value="屏闪">Écran qui clignote · 屏闪</option><option value="屏幕色彩异常">Couleurs anormales · 屏幕色彩异常</option><option value="屏幕无触摸">Tactile ne marche pas · 屏幕无触摸</option><option value="屏幕触摸问题">Tactile par endroits · 屏幕触摸问题</option><option value="屏幕误触">Tactile tout seul · 屏幕误触</option><option value="屏幕脱胶">Écran décollé · 屏幕脱胶</option><option value="屏幕凹凸不平">Écran pas plat / bombé · 屏幕凹凸不平</option><option value="屏幕凸出">Écran qui ressort · 屏幕凸出</option><option value="前后玻璃碎">Avant et arrière fissurés · 前后玻璃碎</option><option value="更换过屏幕">Écran déjà changé · 更换过屏幕</option><option value="屏幕弹窗">Message « écran inconnu » · 屏幕弹窗</option></optgroup><optgroup label="Démarrage / blocage"><option value="只显示图标">Bloqué sur le logo · 只显示图标</option><option value="白苹果">Bloqué sur la pomme · 白苹果</option><option value="反复重启">Redémarre en boucle · 反复重启</option><option value="刷机界面">Écran de restauration / flash · 刷机界面</option><option value="刷机失败报错">Échec du flash (+ n° d’erreur) · 刷机失败报错</option><option value="需登陆之前的账户">Demande l’ancien compte (iCloud / Google) · 需登陆之前的账户</option><option value="网络锁">Bloqué opérateur (simlock) · 网络锁</option><option value="区域锁">Bloqué région · 区域锁</option><option value="不显示imei">IMEI non affiché · 不显示imei</option><option value="电池弹窗">Message batterie · 电池弹窗</option><option value="相机弹窗">Message caméra · 相机弹窗</option><option value="faceid弹窗">Message Face ID · faceid弹窗</option><option value="温度弹窗">Message température · 温度弹窗</option><option value="发热">Chauffe · 发热</option></optgroup><optgroup label="Flip / Fold"><option value="大屏屏爆">Grand écran explosé · 大屏屏爆</option><option value="大屏无触摸">Grand écran : tactile HS · 大屏无触摸</option><option value="大屏亮线">Grand écran : lignes · 大屏亮线</option><option value="大屏色块">Grand écran : taches · 大屏色块</option><option value="大屏花屏">Grand écran brouillé · 大屏花屏</option><option value="大屏划痕">Grand écran rayé · 大屏划痕</option><option value="小屏划痕">Petit écran rayé · 小屏划痕</option><option value="小屏碎">Petit écran fissuré · 小屏碎</option><option value="内屏碎">Écran intérieur fissuré · 内屏碎</option><option value="折叠处气泡">Bulle au pli · 折叠处气泡</option><option value="大屏边框破损">Bordure grand écran cassée · 大屏边框破损</option><option value="折叠异常">Charnière anormale · 折叠异常</option></optgroup><optgroup label="Dos / châssis"><option value="后玻璃脱胶">Vitre arrière décollée · 后玻璃脱胶</option><option value="后玻璃脱落">Vitre arrière tombée · 后玻璃脱落</option><option value="后相玻璃碎">Vitre caméra arrière cassée · 后相玻璃碎</option><option value="后相钢圈脱落">Contour caméra décollé · 后相钢圈脱落</option><option value="钢圈花">Contour caméra rayé · 钢圈花</option><option value="严重壳花">Coque très rayée · 严重壳花</option><option value="摔痕">Traces de chute · 摔痕</option><option value="机身弯">Châssis tordu · 机身弯</option><option value="电池鼓包">Batterie gonflée · 电池鼓包</option><option value="摇晃有响动">Bruit quand on secoue · 摇晃有响动</option><option value="手机异常轻">Anormalement léger · 手机异常轻</option><option value="无卡槽">Pas de tiroir SIM · 无卡槽</option><option value="卡槽变形">Tiroir SIM tordu · 卡槽变形</option><option value="卡槽颜色不一致">Tiroir SIM d’une autre couleur · 卡槽颜色不一致</option></optgroup><optgroup label="Charge / boutons"><option value="尾插不充电">Prise de charge HS · 尾插不充电</option><option value="尾插变形">Prise de charge tordue · 尾插变形</option><option value="尾插充电不稳定">Charge instable · 尾插充电不稳定</option><option value="尾插不接电脑">Pas reconnu par le PC · 尾插不接电脑</option><option value="充不进电">Charge mais batterie ne monte pas · 充不进电</option><option value="可充电黑屏">Charge mais écran noir · 可充电黑屏</option><option value="开关键无按压">Bouton power sans clic · 开关键无按压</option><option value="音量上键不工作">Volume + HS · 音量上键不工作</option><option value="音量下键不工作">Volume − HS · 音量下键不工作</option><option value="音量上键无按压">Volume + sans clic · 音量上键无按压</option><option value="静音键坏">Bouton silencieux HS · 静音键坏</option></optgroup><optgroup label="Fonctions"><option value="不读卡">Ne lit pas la SIM · 不读卡</option><option value="插卡无服务">SIM : pas de réseau · 插卡无服务</option><option value="读卡无法呼叫">Lit la SIM mais pas d’appel · 读卡无法呼叫</option><option value="相机故障">Caméra en panne · 相机故障</option><option value="faceid不可用">Face ID HS · faceid不可用</option><option value="前相打不开">Caméra avant ne s’ouvre pas · 前相打不开</option><option value="后相打不开">Caméra arrière ne s’ouvre pas · 后相打不开</option><option value="前相进灰">Poussière caméra avant · 前相进灰</option><option value="后摄有灰">Poussière caméra arrière · 后摄有灰</option><option value="电筒打不开">Lampe HS · 电筒打不开</option><option value="震动异常">Vibreur anormal · 震动异常</option><option value="听筒没声音">Écouteur muet · 听筒没声音</option><option value="wifi打不开">Wi-Fi ne s’allume pas · wifi打不开</option><option value="无法还原">Impossible à réinitialiser · 无法还原</option></optgroup><optgroup label="Colis"><option value="未拆封">Neuf, pas ouvert (scellé) · 未拆封</option><option value="配件齐全">Accessoires complets · 配件齐全</option><option value="配套齐全">Ensemble complet · 配套齐全</option><option value="无数据线">Sans câble · 无数据线</option></optgroup><option value="__free">Autre (je l’écris moi-même)… / 自己写…</option></select><div id="dpChips" class="chips"></div></div></div>
 
   <div class="sec-div log"><span class="sdot"></span><span>Réception</span></div>
   <div class="row"><label for="fCar">Transporteur</label><select id="fCar" disabled></select></div>
@@ -691,6 +691,14 @@ async function openFile(f) {
     DB.used = DB.used.filter(c => !x.codes.has(norm(c)));
     DB.list = DB.list.filter(e => !x.codes.has(norm(e.code)));
     saveAll();
+    /* what this client writes in the ID column for a phone nobody could look into, and for « 无法激活 » (only « unknown » values are taken: empty or 无法查看) */
+    const idHabit = re => { if (mp.idl == null) return null; const c = new Map(); let n = 0; for (const r of x.rows.slice(-1500)) { const t = String((mp.pw != null && r[mp.pw]) || '') + ' ' + String((mp.dp != null && r[mp.dp]) || ''); if (!re.test(t)) continue; const v = String(r[mp.idl] || '').trim().toLowerCase(); c.set(v, (c.get(v) || 0) + 1); n++; }
+      const top = [...c].sort((a, b) => b[1] - a[1])[0]; return top && n >= 10 && top[1] >= n * .7 && (top[0] === '' || top[0] === '无法查看') ? top[0] : null; };
+    x.idBlk = idHabit(BLK); x.idAct = idHabit(/无法激活/);
+    /* 无基带: in the ID column (M6, A17) or with the problems (DE24) */
+    x.baseDp = mp.idl == null || (!x.rows.some(r => /无基带/.test(String(r[mp.idl] || ''))) && mp.dp != null && x.rows.some(r => /无基带/.test(String(r[mp.dp] || ''))));
+    /* carrier of each kind of tracking number in this Excel (PZ…FR = chronopost here, colissimo elsewhere) */
+    x.carBy = new Map(); if (mp.car != null) for (const r of x.rows) { const t = norm(r[mp.trk]), v = String(r[mp.car] || '').trim().toLowerCase(); if (t.length < 8 || !v || /\d{4}/.test(v) || v.length > 25) continue; const k = carKey(t), m = x.carBy.get(k) || new Map(); m.set(v, (m.get(v) || 0) + 1); x.carBy.set(k, m); }
     /* SKUs already used in this Excel, most frequent first, for the search list */
     const fq = new Map(); if (mp.sku != null) for (const r of x.rows) { const v = String(r[mp.sku] || '').trim(); if (v) fq.set(v, (fq.get(v) || 0) + 1); }
     const gq = new Map(); for (const [s, n] of [...fq].sort((a, b) => b[1] - a[1])) { const k = skuKey(s) || s.toLowerCase(), g = gq.get(k); if (g) { g.n += n; g.alt.push(s); } else gq.set(k, { s, n, key: k, alt: [s] }); }
@@ -840,17 +848,31 @@ $('#fSku').addEventListener('blur', () => setTimeout(() => $('#ac').style.displa
 
 /* ---------- ID / allumage / apparence: buttons; click again to unselect; apparence = several at once ---------- */
 const SEG = { idl: '', pw: '', dp: [] };
+/* ID when nothing is chosen. A phone nobody could look into (sealed, dead, stuck on the logo) is not « 无id »: each client's Excel has its own
+   habit (无法查看 for DE24, an empty cell for M6 and A17), read from its last rows in openFile (x.idBlk / x.idAct); not clear → 无id as before */
+const BLK = /未拆|不开机|白苹果|只显示图标/;
+function idFor(e) {
+  const x = ST.x, t = [e.pw, e.dp].filter(Boolean).join(' '); if (/^空包裹/.test(String(e.sku || ''))) return '';
+  if (e.idl === '无基带') return x.baseDp ? (x.idAct ?? '无id') : '无基带';
+  if (e.idl) return e.idl;
+  if (BLK.test(t) && x.idBlk != null) return x.idBlk;
+  if (/无法激活/.test(t) && x.idAct != null) return x.idAct;
+  return '无id';
+}
 function segRender() {
   document.querySelectorAll('.seg').forEach(g => {
     const f = g.dataset.f; g.classList.toggle('off', ST.state !== 'edit');
     g.querySelectorAll('button').forEach(b => b.classList.toggle('on', f === 'dp' ? SEG.dp.includes(b.dataset.v) : SEG[f] === b.dataset.v));
   });  /* the problems chosen in « Autres problèmes » (not one of the buttons) shown as chips, × to remove */
+  if ($('#idAuto')) { const e = { idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), sku: $('#fSku').value }, v = ST.x && ST.state === 'edit' && !SEG.idl ? idFor(e) : null; $('#idAuto').textContent = v === null ? '' : 'Sans choix / 不选：' + (v || 'case vide / 留空'); }
   const btn = new Set([...document.querySelectorAll('.seg[data-f="dp"] button')].map(b => b.dataset.v)), sel = $('#dpMore');
   if (sel) { sel.disabled = ST.state !== 'edit'; $('#dpChips').innerHTML = SEG.dp.filter(v => !btn.has(v)).map(v => { const o = [...sel.options].find(o => o.value === v); return `<span>${esc(o ? o.textContent : v)}<button type="button" data-rm="${esc(v)}" title="Enlever">×</button></span>`; }).join(''); }
 }
 $('#dpMore').addEventListener('change', e => {
   let v = e.target.value; e.target.value = ''; if (!v || ST.state !== 'edit') return;
   if (v === '__free') { v = (prompt('Problème à écrire dans la colonne des problèmes (en chinois de préférence) :') || '').trim().replace(/\s+/g, ''); if (!v) return; }
+  /* flash failed: the error number is written right after, as in the clients' Excels (刷机失败报错9); no number → 刷机失败 */
+  if (v === '刷机失败报错') { const n = prompt('N° d’erreur du flash (laisse vide si tu ne sais pas) :'); if (n === null) return; v = n.replace(/\s+/g, '') ? v + n.replace(/\s+/g, '') : '刷机失败'; }
   if (!SEG.dp.includes(v)) SEG.dp = [...SEG.dp, v]; segRender();
 });
 /* « Colis vide »: SKU = 空包裹, or 空包裹（SKU attendu） when a SKU was already chosen; a second click puts it back */
@@ -901,11 +923,18 @@ function setState(s) {
   preview(); segRender();
 }
 F.forEach(k => $(k).addEventListener('input', () => { if (ST.state === 'edit') { checkInfo(); setState('edit'); } }));
+const carKey = t => /^[A-Z]{2}\d{9}[A-Z]{2}$/.test(t) ? t.slice(0, 2) + t.slice(-2) : trkShape(t);
+const carLearn = t => { const m = ST.x && ST.x.carBy && ST.x.carBy.get(carKey(t)); if (!m) return null; const a = [...m].sort((p, q) => q[1] - p[1]), n = a.reduce((s, p) => s + p[1], 0); return n >= 5 && a[0][1] >= n * .7 ? a[0][0] : null; };
+let CARAUTO = false;   /* the carrier shown was guessed from the number (not chosen by hand) */
 function carFromTrk() {
   const t = norm($('#fTrk').value);
-  const car = /^X[A-Z]\d{9}[A-Z]{2}$/.test(t) ? 'chronopost' : /^1Z/.test(t) ? 'ups' : /^(JD|JJD)/.test(t) || /^\d{10}$/.test(t) ? 'DHL' : /^\d[A-Z]\d{11}$|^[A-Z]{2}\d{9}FR$/.test(t) ? 'colissimo' : null;
-  if (car) setCar(car);
+  const car = /^X[A-Z]\d{9}[A-Z]{2}$/.test(t) ? 'chronopost' : /^1Z/.test(t) ? 'ups' : /^(JD|JJD)/.test(t) || /^\d{10}$/.test(t) ? 'DHL' : /^\d[A-Z]\d{11}$/.test(t) ? 'colissimo'
+    : (t.length >= 8 && carLearn(t)) || (/^[PT][A-Z]\d{9}FR$/.test(t) ? 'chronopost' : /^[A-Z]{2}\d{9}FR$/.test(t) ? 'colissimo' : null);
+  if (car) { setCar(car); CARAUTO = true; }
+  /* scanned digit by digit, a 15-character number looks like a 10-digit DHL one on the way: the guess is taken back */
+  else if (CARAUTO) { setCar('chronopost'); CARAUTO = false; }
 }
+$('#fCar').addEventListener('change', () => { CARAUTO = false; });
 $('#fTrk').addEventListener('input', carFromTrk);
 /* ---------- guard on the tracking number: wrong DHL barcode (sorting code, reference, waybill / JJD in the wrong box) ---------- */
 const trkShape = t => t.replace(/[A-Z]/g, 'A').replace(/\d/g, '9');
@@ -1288,7 +1317,7 @@ $('#bNew').onclick = () => {
   const code = nextCode(); if (!code) return msg('Je n’arrive pas à calculer le code suivant.', 'err');
   ST.mod = null;
   ST.cur = { code };
-  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); $('#fDate').value = today();
+  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); CARAUTO = false; $('#fDate').value = today();
   msg(''); setState('edit'); const ce = $('#code'); ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); $('#fTrk').focus();
   if (DEV.last) devApply(DEV.last);   /* a device already plugged in: read now, not at the next tick */
 };
@@ -1450,8 +1479,8 @@ function lineOf(e) {
   /* on an announced row a cell already filled is never overwritten */
   const put = (k, v) => { if (mp[k] != null && v !== '' && v != null && !String(a[mp[k]] ?? '').trim()) a[mp[k]] = v; };
   const empty = /^空包裹/.test(String(e.sku || ''));   /* empty parcel: as in the clients' Excels, no 在库 and no 无id */
-  put('ws', empty ? '' : '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl || (empty ? '' : '无id'));  /* no ID / code chosen: 无id, as in the clients' Excels */
-   put('pw', e.pw); put('dp', [mp.pw == null ? e.pw : '', e.dp].filter(Boolean).join(' '));   /* no 开机 column (DE-24): 不开机 goes with the problems */
+  put('ws', empty ? '' : '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', idFor(e));  /* no ID / code chosen: see idFor */
+   put('pw', e.pw); put('dp', [mp.pw == null ? e.pw : '', e.idl === '无基带' && x.baseDp ? '无基带' : '', e.dp].filter(Boolean).join(' '));   /* no 开机 column (DE-24): 不开机 goes with the problems */
   /* the row's own dates come back as dates, not as Excel numbers */
   if (e.rowVals) for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
   return Array.from(a, v => String(v ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t');
@@ -1481,7 +1510,7 @@ function startMod(code) {
   ST.pr = null;
   if (ST.cur && ST.cur.code && !ST.mod && !DB.list.some(e => e.code === ST.cur.code)) devFree(ST.cur.code);
   ST.mod = ent; ST.cur = ent; ST.pre = null; ST.trkDone = ''; ST.extra = { shop: ent.shop }; ST.note = '';
-  $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); $('#fDate').value = ent.date || today();
+  $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); CARAUTO = false; $('#fDate').value = ent.date || today();
   SEG.idl = ent.idl || ''; SEG.pw = ent.pw || ''; SEG.dp = (ent.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
   setState('edit'); msg('Modification de ' + code + ' : change ce qu’il faut puis « Enregistrer la modification ». Pas de nouveau code ni de nouvelles étiquettes.', 'ok');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2816,7 +2845,7 @@ const D = {
   'N° de suivi': '物流单号', 'IMEI / SN': 'IMEI / 序列号', '(ou n° de suivi)': '（或物流单号）', 'N° de commande': '订单号', '2e n° DHL': '第二个 DHL 单号', '(si besoin)': '（需要时）',
   'Cas spécial': '特殊情况', 'Colis vide · 空包裹': '空包裹', 'Mauvais modèle': '发错型号', 'Annuler la modification': '取消修改', 'Fermer': '关闭', 'Neuf, jamais ouvert': '未拆封', '未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)': '未拆封：全新未开封（扫描盒子上的 IMEI）', 'Mauvaise couleur': '发错颜色',
   'Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)': '收到空包裹：型号 = 空包裹（括号里保留应收型号）',
-  'Allumage': '开机', 'Ne s\'allume pas': '不开机', 'Charge': '充电', 'Ne charge pas': '不充电', 'Redémarrage': '重启', 'Redémarre tout seul': '自动重启',
+  'Allumage': '开机', 'Ne s\'allume pas': '不开机', 'Charge': '充电', 'Ne charge pas': '不充电', 'Redémarrage': '重启', 'Redémarre tout seul': '重启', 'Activation impossible': '无法激活', 'Pas de baseband': '无基带',
   'Apparence': '外观', 'Écran rayé': '屏幕划痕', 'Vitre arrière rayée': '后玻璃划痕', 'Écran fissuré': '屏幕碎', 'Bloc écran': '屏幕坏', 'Vitre arrière fissurée': '后玻璃碎', 'Coque rayée': '壳花',
   'Transporteur': '物流公司', 'Date de réception': '签收日期', 'Imprimer l\'étiquette': '打印标签', 'Imprimer l’étiquette': '打印标签', 'Enregistrer la modification': '保存修改',
   'Copier la ligne pour le WPS': '复制这一行到 WPS', 'Réimprimer la dernière': '重新打印上一张', 'Réimprime la dernière étiquette, même code': '重新打印上一张标签，编码不变',
@@ -2869,6 +2898,7 @@ const D = {
   'Badge ou carte sans contact': '门禁卡或非接触卡', 'Appuyer sur chaque bouton': '每个按键都按一下', 'Bouton silencieux': '静音键', 'Tiroir SIM : pastille pas rouge': 'SIM 卡托：防水标签不是红色'
 };
 const R = [
+  [/^N° d’erreur du flash \(laisse vide si tu ne sais pas\) :$/, '刷机失败的报错代码（不知道就留空）：'],
   [/^Problème à écrire dans la colonne des problèmes \(en chinois de préférence\) :$/, '要写进问题那一列的内容（最好用中文）：'],
   [/^Nom du transporteur :$/, '物流公司名称：'],
   [/3uTools est ouvert \(même réduit près de l['’]horloge\) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer\./, '3uTools 已打开（即使缩小到时钟旁边）：请在 3uTools 里用「Skip Setup」，或者完全退出 3uTools 后再试。'],
