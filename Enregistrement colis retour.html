@@ -115,7 +115,7 @@ td.sku{white-space:normal}
   <div class="row"><label for="fDate">Date de réception</label><input id="fDate" type="date" disabled></div>
   <div class="btns">
     <button id="bPrint" class="pri" disabled title="Raccourci : Ctrl+Entrée">Imprimer l'étiquette</button>
-    <button id="bValid" class="pri" disabled title="Raccourci : Ctrl+Entrée" style="display:none">Valider et copier la ligne</button>
+    <button id="bValid" disabled style="display:none">Valider et copier la ligne</button>
     <button id="bCopy" disabled>Copier la ligne pour le WPS</button>
     <button id="bReprint" disabled title="Réimprime la dernière étiquette, même code">Réimprimer la dernière</button>
   </div>
@@ -461,13 +461,13 @@ document.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => 
 /* ---------- form ---------- */
 /* order: tracking → SKU → IMEI; Enter (or a scanner) goes to the next field */
 /* after a scan, the cursor goes to the first empty box (SKU, then IMEI), or to « Imprimer » when everything is there */
-const focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus(); else if (!$('#bValid').disabled) $('#bValid').focus(); else if (!$('#bPrint').disabled) $('#bPrint').focus(); else $('#fSku').focus(); };
+const focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus(); else if (!$('#bValid').disabled && ST.pr && ST.cur && ST.pr.code === ST.cur.code) $('#bValid').focus(); else if (!$('#bPrint').disabled) $('#bPrint').focus(); else if (!$('#bValid').disabled) $('#bValid').focus(); else $('#fSku').focus(); };
 $('#fTrk').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
 $('#fImei').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
-/* F2 = Nouveau, Ctrl+Entrée = Imprimer */
+/* F2 = Nouveau, Ctrl+Entrée = Imprimer, puis Valider une fois l’étiquette imprimée */
 document.addEventListener('keydown', e => {
   if (e.key === 'F2' && !$('#bNew').disabled) { e.preventDefault(); $('#bNew').click(); }
-  else if (e.key === 'Enter' && e.ctrlKey && !$('#bValid').disabled) { e.preventDefault(); $('#bValid').click(); }
+  else if (e.key === 'Enter' && e.ctrlKey && !$('#bValid').disabled && ST.pr && ST.cur && ST.pr.code === ST.cur.code) { e.preventDefault(); $('#bValid').click(); }
   else if (e.key === 'Enter' && e.ctrlKey && !$('#bPrint').disabled) { e.preventDefault(); $('#bPrint').click(); }
 });
 const F = ['#fSku', '#fImei', '#fTrk', '#fTrk2', '#fCar', '#fDate', '#fOrd'];
@@ -476,10 +476,10 @@ function setState(s) {
   ST.state = s; const edit = s === 'edit';
   F.forEach(k => $(k).disabled = !edit);
   $('#bPrint').disabled = !(edit && filled());
-  /* printed but not validated yet: « Valider » next to « Imprimer » (which reprints) */
+  /* « Valider » is always there next to « Imprimer »: printing first is not required; once printed, « Imprimer » reprints */
   const pr = edit && !ST.mod && !!ST.pr && ST.pr.code === (ST.cur || {}).code;
-  $('#bValid').style.display = pr ? '' : 'none'; $('#bValid').disabled = !(pr && filled());
-  $('#bPrint').classList.toggle('pri', !pr);
+  $('#bValid').style.display = edit && !ST.mod ? '' : 'none'; $('#bValid').disabled = !(edit && !ST.mod && filled());
+  $('#bPrint').classList.toggle('pri', !pr); $('#bValid').classList.toggle('pri', pr);
   $('#bCopy').disabled = s !== 'printed' && s !== 'copied';
   $('#bReprint').disabled = !ST.last && !pr;
   const c = $('#code');
@@ -844,12 +844,15 @@ $('#bPrint').onclick = async () => {
 };
 /* 2) « Valider » records the device and copies its line for the WPS */
 $('#bValid').onclick = async () => {
-  if (!filled() || !ST.pr || ST.pr.code !== ST.cur.code) return;
-  const code = ST.cur.code;
+  if (!filled() || ST.mod) return;
+  const code = ST.cur.code, lab = !!ST.pr && ST.pr.code === code;
+  /* validated without printing: the code is reserved here (never given again), as « Imprimer » does */
+  if (!lab && (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code)))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
   const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nValider quand même ?')) return;
-  const e = { ...curEntry(), printed: true, at: new Date().toISOString() };
+  if (!lab) DB.used.push(code);
+  const e = { ...curEntry(), printed: true, at: new Date().toISOString(), ...(lab ? {} : { noLabel: true }) };
   /* the label was printed with other information (SKU, IMEI…): offered to print it again before validating */
-  const changed = labelSig(e) !== ST.pr.sig, again = changed && confirm('Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de ' + code + '.\n\nRéimprimer l’étiquette corrigée ?');
+  const changed = lab && labelSig(e) !== ST.pr.sig, again = changed && confirm('Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de ' + code + '.\n\nRéimprimer l’étiquette corrigée ?');
   if (ST.pre) { e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? ''); ST.x.pre.delete(norm(e.trk)); }
   DB.list.push(e); ST.pr = null; saveAll();
   ST.cur = e; ST.last = e;
@@ -940,7 +943,7 @@ async function saveMod() {
 }
 window.addEventListener('beforeunload', ev => { if (DB.list.some(x => x.printed && !x.copied) || (ST.pr && ST.state === 'edit')) { ev.preventDefault(); ev.returnValue = ''; } });
 function renderList() {
-  $('#list').innerHTML = DB.list.map(e => `<tr><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed ? '✓' : ''}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
+  $('#list').innerHTML = DB.list.map(e => `<tr><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
   $('#bCopyAll').disabled = !DB.list.length;
 }
 /* a line registered by mistake: it leaves the list and its code is freed. If it was the last code, « Nouveau » gives it again;
