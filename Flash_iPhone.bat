@@ -10,8 +10,10 @@ for %%F in ("%~dp0idevicerestore.exe" "%~dp0idevicerestore\idevicerestore.exe" "
 if not defined IDR for %%F in (idevicerestore.exe) do set "IDR=%%~$PATH:F"
 if not defined IDR goto manque
 for %%F in ("%IDR%") do set "IDID=%%~dpFidevice_id.exe"
+rem Automatique (-l) : idevicerestore reconnait l'appareil branche, prend la derniere version d'iOS signee par Apple pour
+rem ce modele, la telecharge dans "ipsw" (-C), la verifie, et la reprend la fois suivante sans la retelecharger.
+if not exist ipsw md ipsw
 rem un .ipsw depose sur l'icone de ce fichier est pris tout de suite
-set "FW="
 set "IN=%~1"
 if defined IN goto verif
 
@@ -22,15 +24,14 @@ echo   FLASH IPHONE / IPAD : TOUT EST EFFACE sur l'appareil
 echo ============================================================
 set /a N=0
 for %%F in (ipsw\*.ipsw) do call :ligne "%%~nxF"
-if %N%==0 echo   Aucun .ipsw dans le dossier "ipsw".
-echo.
-if defined FW echo   Entree = reprendre le dernier : "%FW%"
-echo   Tape un numero, ou glisse un .ipsw dans cette fenetre puis Entree. Q = quitter.
+if not %N%==0 echo.
+echo   Entree = AUTOMATIQUE : la bonne version pour l'appareil branche.
+echo   Sinon : un numero de la liste, ou un .ipsw glisse dans cette fenetre. Q = quitter.
 set "IN="
 set /p "IN=> "
-if not defined IN goto dernier
+if not defined IN goto auto
 set "IN=%IN:"=%"
-if not defined IN goto dernier
+if not defined IN goto auto
 if /i "%IN%"=="Q" exit /b 0
 set "PICK="
 set /a N=0
@@ -45,8 +46,8 @@ for %%F in ("%IN%") do if /i not "%%~xF"==".ipsw" goto mauvais
 set "FW=%IN%"
 goto confirme
 
-:dernier
-if not defined FW goto menu
+:auto
+set "FW="
 
 :confirme
 rem jamais 2 appareils a la fois : idevicerestore en prendrait un au hasard
@@ -56,7 +57,9 @@ if %NB% GTR 1 goto plusieurs
 tasklist /fi "imagename eq 3uTools*" 2>nul | find /i "3uTools" >nul
 if not errorlevel 1 echo   3uTools est ouvert : il peut gener le flash. Quitte-le toi-meme si rien n'y est en cours.
 echo.
-echo   Firmware : "%FW%"
+if defined FW echo   Firmware : "%FW%"
+if not defined FW echo   Firmware : automatique, derniere version pour le modele branche.
+if not defined FW echo   La 1re fois pour un modele : telechargement de plusieurs Go, il faut Internet et de la place.
 echo   Branche UN SEUL iPhone (celui a flasher) et debranche les autres.
 set "OK="
 set /p "OK=  Tape OUI pour tout effacer et flasher : "
@@ -65,7 +68,8 @@ set "OK=%OK:"=%"
 if /i not "%OK%"=="OUI" goto annule
 echo.
 echo   Flash en cours : ne debranche rien, ne ferme pas cette fenetre.
-"%IDR%" -e -y "%FW%"
+if defined FW "%IDR%" -e -y "%FW%"
+if not defined FW "%IDR%" -e -y -l -C ipsw
 set "EC=%ERRORLEVEL%"
 echo.
 if not "%EC%"=="0" goto echec
@@ -75,7 +79,7 @@ goto menu
 
 :echec
 echo   *** FLASH ECHOUE *** code %EC%. Regarde le message au-dessus.
-echo   Essaie un autre cable ou port USB, verifie que le .ipsw est bien celui du modele, puis recommence.
+echo   Essaie un autre cable ou port USB, verifie Internet, la place sur le disque et le modele du .ipsw.
 goto menu
 
 :annule
