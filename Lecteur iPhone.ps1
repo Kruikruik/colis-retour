@@ -167,6 +167,17 @@ function Read-Device([string]$u) {
 $script:Cur = [ordered]@{ state = 'aucun'; tool = $Tool }
 $script:LastRead = Get-Date
 
+# ---------- 3uTools ouvert (même réduit près de l'horloge) : la lecture marche, mais « Passer la configuration » entre en
+# conflit avec sa session USB. Seulement détecté, JAMAIS fermé (un autre iPhone peut être en cours de flash).
+$script:ConflitAt = [datetime]::MinValue; $script:Conflit = ''
+function Get-Conflit {
+  if (((Get-Date) - $script:ConflitAt).TotalSeconds -lt 3) { return $script:Conflit }   # vérifié au plus toutes les 3 s
+  $p = Get-Process -Name '3uTools*' -ErrorAction SilentlyContinue
+  $script:Conflit = if ($p) { '3uTools' } else { '' }
+  $script:ConflitAt = Get-Date
+  return $script:Conflit
+}
+
 # ---------- Android (Samsung, Pixel...) : Windows donne le nom et le numéro de série du téléphone branché, pas l'IMEI ----------
 $VIDS = [ordered]@{ '04E8' = 'Samsung'; '18D1' = 'Google'; '2717' = 'Xiaomi'; '12D1' = 'Huawei'; '2A70' = 'OnePlus'; '22B8' = 'Motorola'; '22D9' = 'Oppo'; '0FCE' = 'Sony'; '2D95' = 'Vivo'; '1004' = 'LG' }
 $GENERIC = 'USB|Composite|Modem|ADB|Interface|Serial|série|Port|Diag|RmNet|NDIS|Driver|Bus|Gadget|Network|Ethernet|Audio|HID|Root|Hub|^MTP|CDC|\(COM\d+\)'
@@ -372,6 +383,7 @@ function Wifi-Profile([string]$ssid, [string]$pwd) {
 
 # passer les écrans de démarrage (comme 3uTools) : l'iPhone doit être sur l'écran « Bonjour » ; il sera effacé après les tests
 function Prepare-Device {
+  if (Get-Conflit) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'Il faut go-ios pour ça.' } }
@@ -601,7 +613,7 @@ function Serve($client) {
     $origin = ''; if ($req -match '(?im)^Origin:\s*(.+)$') { $origin = $Matches[1].Trim() }
     if ($origin -and $origin -ne 'null') { Send $client 200 '{"refuse":true}'; return }
     if ($parts[0] -eq 'OPTIONS') { Send $client 204 '' }
-    elseif ($path -like '/etat*') { Send $client 200 (To-Json $script:Cur) }
+    elseif ($path -like '/etat*') { $o = $script:Cur; if ($o -is [System.Collections.IDictionary]) { $o['conflit'] = Get-Conflit }; Send $client 200 (To-Json $o) }
     elseif ($path -match '^/brut(\?|$)') { Send $client 200 (To-Json $script:Raw) }
     elseif ($path -like '/activer*') {
       # activer l'iPhone branché (comme 3uTools) : seulement depuis la page ouverte sur ce PC (origine « null »), jamais depuis un site

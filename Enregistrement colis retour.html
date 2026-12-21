@@ -309,6 +309,7 @@ tbody td{border-bottom:1px solid #edf2f7;padding:8px;text-align:left;white-space
 tbody tr:hover td{background:#f8fafc}
 td.sku{white-space:normal}
 #list td:first-child b,#list td:nth-child(3),#list td:nth-child(4){font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+#dev .dev-warn{color:#b45309;font-weight:600;font-size:13px;margin:4px 0}
 #list tr.nc td{background:#fef9c3}
 #list tr.nc:hover td{background:#fef08a}
 #list tr.nc td:first-child{box-shadow:inset 4px 0 0 #f59e0b}
@@ -1161,7 +1162,7 @@ function devShow(d) {
   const id = d.imei || d.sn;
   if (d.state === 'android') { $('#dev').innerHTML = `<b>${esc((d.brand && !/galaxy|pixel/i.test(andModel(d)) ? d.brand + ' ' : '') + andModel(d))}</b>${d.model ? ' · ' + esc(d.model) : ''}${andGB(d) ? ' · ' + (andGB(d) >= 1024 ? andGB(d) / 1024 + ' To' : andGB(d) + ' Go') : ''}${andRegion(d) ? ' · ' + esc(andRegion(d)) : ''}${d.sn ? ' · SN ' + esc(d.sn) : ''}<br>${d.imei ? 'IMEI ' + esc(d.imei) : 'IMEI non lu : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.'} <button type="button" id="devQr">Passer la configuration (QR)</button>${ST.state === 'edit' && d.imei && $('#fImei').value.trim() && norm($('#fImei').value) !== norm(d.imei) ? ' <button type="button" id="devUse">Mettre cet IMEI à la place</button>' : ''}`; return; }
   $('#dev').innerHTML = d.state === 'pret' || d.state === 'partiel'
-    ? `<b>${esc(devLabel(d))}</b>${d.ios ? ' · iOS ' + esc(d.ios) : ''}${d.activation === 'Unactivated' ? ' · Non activé' : ''}${/^iPhone|^iPad/.test(d.productType || '') && d.state === 'pret' ? ' <button type="button" id="devAct"' + (DEV_ACT ? ' disabled>En cours… (jusqu’à 2 min)' : '>Passer la configuration') + '</button>' : ''}${d.fmip === true ? ' · <b style="color:#b45309">Localiser activé</b>' + (d.fmAccount ? ' (' + esc(d.fmAccount) + ')' : '') : d.fmip === false ? ' · Localiser désactivé' : ''}<br>${d.imei ? 'IMEI ' + esc(d.imei) + (d.imei2 ? ' / ' + esc(d.imei2) : '') : ''}${d.sn ? (d.imei ? ' · ' : '') + 'SN ' + esc(d.sn) : ''}`
+    ? `<b>${esc(devLabel(d))}</b>${d.ios ? ' · iOS ' + esc(d.ios) : ''}${d.activation === 'Unactivated' ? ' · Non activé' : ''}${/^iPhone|^iPad/.test(d.productType || '') && d.state === 'pret' ? ' <button type="button" id="devAct"' + (DEV_ACT ? ' disabled>En cours… (jusqu’à 2 min)' : '>Passer la configuration') + '</button>' : ''}${d.fmip === true ? ' · <b style="color:#b45309">Localiser activé</b>' + (d.fmAccount ? ' (' + esc(d.fmAccount) + ')' : '') : d.fmip === false ? ' · Localiser désactivé' : ''}${d.state === 'pret' && d.conflit ? '<div class="dev-warn">3uTools ouvert : passe la configuration dans 3uTools (« Skip Setup ») ou quitte-le près de l’horloge.</div>' : '<br>'}${d.imei ? 'IMEI ' + esc(d.imei) + (d.imei2 ? ' / ' + esc(d.imei2) : '') : ''}${d.sn ? (d.imei ? ' · ' : '') + 'SN ' + esc(d.sn) : ''}`
       + (d.state === 'partiel' ? '<br>' + esc(T.confiance) : '')
       + (ST.state === 'edit' && id && $('#fImei').value.trim() && ![norm(d.imei), norm(d.sn)].includes(norm($('#fImei').value)) ? ` <button type="button" id="devUse">Mettre ${d.imei ? 'cet IMEI' : 'ce SN'} à la place</button>` : '')
     : esc(T[d.state] || d.message || '');
@@ -1242,6 +1243,8 @@ $('#dev').addEventListener('click', e => {
   const d = DEV.last; $('#fImei').value = d.imei || d.sn; const m = lookImei(); checkInfo(m || 'IMEI remplacé par celui de l’appareil branché.'); setState('edit'); devShow(d);
 });
 async function devPoll() {
+  /* « Passer la configuration » running: the reader is busy with the iPhone, it is not asked anything else */
+  if (DEV_ACT) { setTimeout(devPoll, 1500); return; }
   let d = null;
   try { const r = await fetch(DEV.url, { cache: 'no-store', signal: AbortSignal.timeout(4000) }); d = await r.json(); DEV.fails = 0; } catch { DEV.fails++; }
   if (d || (DEV.fails > 2 && !DEV_ACT)) { DEV.last = d; devShow(d); }   /* while activating, the reader is busy: keep what is shown */
@@ -2778,7 +2781,7 @@ return {QRCode:R("index"),L:R("QRErrorCorrectLevel")};})();
 /* ---------- Français / 中文 : bouton en haut à droite, retenu sur ce PC. Traduit l'écran sans toucher aux données ni à l'Excel. ---------- */
 (function () {
 const D = {
-  'Colis & appareil': '包裹与设备', 'État & défauts': '状态与问题', 'Réception': '签收信息',
+  'Colis & appareil': '包裹与设备', '3uTools ouvert : passe la configuration dans 3uTools (« Skip Setup ») ou quitte-le près de l’horloge.': '3uTools 已打开：请在 3uTools 里跳过设置（「Skip Setup」），或者在时钟旁边的托盘里完全退出 3uTools。', 'État & défauts': '状态与问题', 'Réception': '签收信息',
   'Autres problèmes': '其他问题', 'Enlever': '去掉',
   'Flip / Fold : principal': 'Flip / Fold：大屏不显示', 'Flip / Fold : secondaire': 'Flip / Fold：小屏不显示',
   'Décaler →': '左右移动 →', 'Décaler ↓': '上下移动 ↓', 'Si l’impression est décalée : + vers la droite, − vers la gauche': '打印偏了：+ 往右，− 往左', '+ vers le bas, − vers le haut': '+ 往下，− 往上',
@@ -2855,6 +2858,7 @@ const D = {
 const R = [
   [/^Problème à écrire dans la colonne des problèmes \(en chinois de préférence\) :$/, '要写进问题那一列的内容（最好用中文）：'],
   [/^Nom du transporteur :$/, '物流公司名称：'],
+  [/3uTools est ouvert \(même réduit près de l['’]horloge\) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer\./, '3uTools 已打开（即使缩小到时钟旁边）：请在 3uTools 里用「Skip Setup」，或者完全退出 3uTools 后再试。'],
   [/Imprimer quand même \?/, '仍然打印？'], [/Valider quand même \?/, '仍然确认？'], [/Enregistrer quand même \?/, '仍然保存？'],
   [/^(\d+) enregistrés · (\d+) non copiés$/, '已登记 $1 个 · $2 个未复制'],
   [/^Modification de (\S+) annulée : la ligne n’a pas changé\.$/, '已取消修改 $1：这一行没有变化。'],
