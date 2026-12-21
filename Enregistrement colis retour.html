@@ -37,6 +37,7 @@ td.sku{white-space:normal}
 .seg.off button{opacity:.45;pointer-events:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips span{background:var(--acc);color:#fff;border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;display:inline-flex;align-items:center;gap:4px}.chips button{border:0;background:transparent;color:#fff;padding:0 6px;font-size:15px;cursor:pointer}
 .acw{position:relative}
+#bEmpty.on{background:#7a4b00;color:#fff;border-color:#7a4b00}
 .zht{color:#7a4b00;font-style:normal;font-weight:600}
 #skuTr{margin-top:4px;font-size:14px}
 html[lang=zh-CN] .frOnly{display:none!important}
@@ -86,6 +87,7 @@ html[lang=zh-CN] .frOnly{display:none!important}
   </div>
   <div class="row"><label for="fTrk">N° de suivi</label><input id="fTrk" autocomplete="off" disabled></div>
   <div class="row"><label for="fSku">SKU</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><div id="ac" class="ac"></div><div id="skuTr" class="zht frOnly noi18n" style="display:none"></div></div></div>
+  <div class="row"><label>Cas spécial</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" id="bEmpty" disabled title="Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)">Colis vide · 空包裹</button><div class="seg multi" data-f="dp"><button type="button" data-v="发错型号" title="发错型号">Mauvais modèle</button><button type="button" data-v="发错颜色" title="发错颜色">Mauvaise couleur</button></div></div></div>
   <div class="row"><label for="fImei">IMEI / SN <span class="mut">(ou n° de suivi)</span></label><input id="fImei" autocomplete="off" disabled></div>
   <div class="row" id="devRow" style="display:none"><label>Appareil branché</label><div id="dev" class="mut"></div></div>
   <div id="qrBox" style="display:none;margin:0 0 12px;padding:12px;border:1px solid #ddd;border-radius:10px;background:#fff">
@@ -426,6 +428,7 @@ const ZHC = [
   ['青色', 'Turquoise', 'teal'], ['棕色', 'Marron', 'brown'], ['米色', 'Beige', 'beige'],
   ['国行', 'version Chine', 'cn'], ['港版', 'version Hong Kong', 'hk'], ['美版', 'version US', 'us'], ['日版', 'version Japon', 'jp'], ['欧版', 'version Europe', 'eu'], ['韩版', 'version Corée', 'kr'],
   ['全网通', 'tous opérateurs', ''], ['有锁', 'bloqué opérateur', 'locked'], ['无锁', 'débloqué', 'unlocked'], ['双卡', 'double SIM', 'dual sim'], ['单卡', 'SIM unique', 'single sim'],
+  ['空包裹', 'Colis vide', 'empty'],
   ['英寸', 'pouces', ''], ['寸', 'pouces', ''],
   /* short forms of the A9-style SKUs (S21FE灰(M)小花, NOTE20U 12+256-黑-5G-韩) */
   ['黑', 'Noir', 'black'], ['白', 'Blanc', 'white'], ['蓝', 'Bleu', 'blue'], ['绿', 'Vert', 'green'], ['灰', 'Gris', 'gray'], ['红', 'Rouge', 'red'],
@@ -495,6 +498,14 @@ $('#dpMore').addEventListener('change', e => {
   if (v === '__free') { v = (prompt('Problème à écrire dans 检测出的问题详情 (en chinois de préférence) :') || '').trim().replace(/\s+/g, ''); if (!v) return; }
   if (!SEG.dp.includes(v)) SEG.dp = [...SEG.dp, v]; segRender();
 });
+/* « Colis vide »: SKU = 空包裹, or 空包裹（SKU attendu） when a SKU was already chosen; a second click puts it back */
+$('#bEmpty').addEventListener('click', () => {
+  if (ST.state !== 'edit') return; const f = $('#fSku'), v = f.value.trim(), m = v.match(/^空包裹(?:[（(](.*)[）)])?$/);
+  f.value = m ? (m[1] || '') : (v ? `空包裹（${v}）` : '空包裹');
+  $('#ac').style.display = 'none'; f.dispatchEvent(new Event('input')); setState('edit');
+  if (!m) msg('Colis vide : la ligne aura 空包裹 dans 型号, sans 在库 ni 无id. Imprime l’étiquette si tu veux la coller sur le colis, puis Valide.', 'ok');
+  focusNext();
+});
 $('#dpChips').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b || ST.state !== 'edit') return; SEG.dp = SEG.dp.filter(x => x !== b.dataset.rm); segRender(); });
 document.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || ST.state !== 'edit') return; const f = g.dataset.f, v = b.dataset.v;
@@ -517,6 +528,7 @@ const F = ['#fSku', '#fImei', '#fTrk', '#fTrk2', '#fCar', '#fDate', '#fOrd'];
 const filled = () => $('#fSku').value.trim() && $('#fTrk').value.trim();
 function setState(s) {
   ST.state = s; const edit = s === 'edit'; skuTr();
+  $('#bEmpty').disabled = !edit; $('#bEmpty').classList.toggle('on', /^空包裹/.test($('#fSku').value.trim()));
   F.forEach(k => $(k).disabled = !edit);
   $('#bPrint').disabled = !(edit && filled());
   /* « Valider » is always there next to « Imprimer »: printing first is not required; once printed, « Imprimer » reprints */
@@ -920,7 +932,8 @@ function lineOf(e) {
   const x = ST.x, mp = x.map, a = e.rowNum && e.rowVals ? [...e.rowVals] : [];
   /* on an announced row a cell already filled is never overwritten */
   const put = (k, v) => { if (mp[k] != null && v !== '' && v != null && !String(a[mp[k]] ?? '').trim()) a[mp[k]] = v; };
-  put('ws', '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('ord', e.ord); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl || '无id');  /* no ID / code chosen: 无id, as in the clients' Excels */
+  const empty = /^空包裹/.test(String(e.sku || ''));   /* empty parcel: as in the clients' Excels, no 在库 and no 无id */
+  put('ws', empty ? '' : '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('ord', e.ord); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl || (empty ? '' : '无id'));  /* no ID / code chosen: 无id, as in the clients' Excels */
    put('pw', e.pw); put('dp', e.dp);
   /* the row's own dates come back as dates, not as Excel numbers */
   if (e.rowVals) for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
@@ -2290,6 +2303,8 @@ const D = {
   // enregistrement
   'Enregistrement colis retour': '退货包裹登记', 'Code du colis': '包裹编码', 'Clique « Nouveau »': '点“新建”', 'Nouveau': '新建',
   'N° de suivi': '物流单号', 'IMEI / SN': 'IMEI / 序列号', '(ou n° de suivi)': '（或物流单号）', 'N° de commande': '订单号', '2e n° DHL': '第二个 DHL 单号', '(si besoin)': '（需要时）',
+  'Cas spécial': '特殊情况', 'Colis vide · 空包裹': '空包裹', 'Mauvais modèle': '发错型号', 'Mauvaise couleur': '发错颜色',
+  'Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)': '收到空包裹：型号 = 空包裹（括号里保留应收型号）',
   'Allumage': '开机', 'Ne s\'allume pas': '不开机', 'Charge': '充电', 'Ne charge pas': '不充电', 'Redémarrage': '重启', 'Redémarre tout seul': '自动重启',
   'Apparence': '外观', 'Écran rayé': '屏幕划痕', 'Vitre arrière rayée': '后玻璃划痕', 'Écran fissuré': '屏幕碎', 'Bloc écran': '屏幕坏', 'Vitre arrière fissurée': '后玻璃碎', 'Coque rayée': '壳花',
   'Transporteur': '物流公司', 'Date de réception': '签收日期', 'Imprimer l\'étiquette': '打印标签', 'Imprimer l’étiquette': '打印标签', 'Enregistrer la modification': '保存修改',
