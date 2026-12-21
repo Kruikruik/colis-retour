@@ -962,7 +962,11 @@ function trkCommit(id, viaEnter) {
   }
   ST.trkDone = key; checkInfo(m); setState('edit');
   /* change after a click somewhere else: the click decides where the cursor goes */
-  if (viaEnter || document.activeElement === el || document.activeElement === document.body) focusNext();
+  if (!(viaEnter || document.activeElement === el || document.activeElement === document.body)) return;
+  /* a DHL parcel in an Excel that has a « DHL物流单号 » column: the 2nd DHL number is scanned next (Enter on it empty → SKU) */
+  const t1 = norm($('#fTrk').value);
+  if (id === '#fTrk' && ST.x && ST.x.map.trk2 != null && !$('#fTrk2').value.trim() && (/^J{1,2}D\d{16,19}$/.test(t1) || /^\d{10}$/.test(t1))) { $('#fTrk2').focus({ preventScroll: true }); return; }
+  focusNext();
 }
 ['#fTrk', '#fTrk2'].forEach(id => {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); trkCommit(id, true); } });
