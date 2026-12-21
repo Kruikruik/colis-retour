@@ -43,7 +43,7 @@ td.sku{white-space:normal}
 .ac div.new{border-top:1px solid #eaecf0;color:var(--acc);font-weight:600}
 #lopts label{font-weight:400;display:flex;gap:6px;align-items:center}
 #lopts input{width:auto}
-#preview{width:356px;height:144px;border:1px solid var(--line);border-radius:6px;margin-top:6px;background:#fff;overflow:hidden}
+#preview{width:288px;height:144px;border:1px solid var(--line);border-radius:6px;margin-top:6px;background:#fff;overflow:hidden}
 .lab{display:flex;flex-direction:column;align-items:center;text-align:center;width:100%;height:100%;padding:4% 4%;overflow:hidden;font-family:Arial,sans-serif;color:#000}
 .lab>*{width:100%}
 .lab .lc{font-weight:700;line-height:1}
@@ -51,10 +51,11 @@ td.sku{white-space:normal}
 .lab svg{display:block;width:100%;flex:1;min-height:0}
 .lab .li{line-height:1;text-align:center}
 @media print{
-  @page{margin:0}
+  @page{size:50mm 25mm;margin:0}
   html,body{background:#fff;margin:0}
   main{display:none}
   /* each label fills the page the DYMO is set to (its label size); one page per copy */
+  /* DYMO labels 50 × 25 mm */
   #label{display:block;width:100vw}
   #label .lab{height:100vh;break-after:page;page-break-after:always}
   #label .lab:last-child{break-after:auto;page-break-after:auto}
@@ -105,6 +106,7 @@ td.sku{white-space:normal}
   <div class="row"><label for="fDate">Date de réception</label><input id="fDate" type="date" disabled></div>
   <div class="btns">
     <button id="bPrint" class="pri" disabled title="Raccourci : Ctrl+Entrée">Imprimer l'étiquette</button>
+    <button id="bValid" class="pri" disabled title="Raccourci : Ctrl+Entrée" style="display:none">Valider et copier la ligne</button>
     <button id="bCopy" disabled>Copier la ligne pour le WPS</button>
     <button id="bReprint" disabled title="Réimprime la dernière étiquette, même code">Réimprimer la dernière</button>
   </div>
@@ -151,7 +153,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 const $ = s => document.querySelector(s);
-const ST = { x: null, cur: null, last: null };
+const ST = { x: null, cur: null, last: null, pr: null };
 const LS = 'colisRetour.v2';
 const loadAll = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
 let ALL = loadAll();
@@ -442,12 +444,13 @@ document.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => 
 /* ---------- form ---------- */
 /* order: tracking → SKU → IMEI; Enter (or a scanner) goes to the next field */
 /* after a scan, the cursor goes to the first empty box (SKU, then IMEI), or to « Imprimer » when everything is there */
-const focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus(); else if (!$('#bPrint').disabled) $('#bPrint').focus(); else $('#fSku').focus(); };
+const focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus(); else if (!$('#bValid').disabled) $('#bValid').focus(); else if (!$('#bPrint').disabled) $('#bPrint').focus(); else $('#fSku').focus(); };
 $('#fTrk').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
 $('#fImei').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
 /* F2 = Nouveau, Ctrl+Entrée = Imprimer */
 document.addEventListener('keydown', e => {
   if (e.key === 'F2' && !$('#bNew').disabled) { e.preventDefault(); $('#bNew').click(); }
+  else if (e.key === 'Enter' && e.ctrlKey && !$('#bValid').disabled) { e.preventDefault(); $('#bValid').click(); }
   else if (e.key === 'Enter' && e.ctrlKey && !$('#bPrint').disabled) { e.preventDefault(); $('#bPrint').click(); }
 });
 const F = ['#fSku', '#fImei', '#fTrk', '#fTrk2', '#fCar', '#fDate', '#fOrd'];
@@ -456,14 +459,18 @@ function setState(s) {
   ST.state = s; const edit = s === 'edit';
   F.forEach(k => $(k).disabled = !edit);
   $('#bPrint').disabled = !(edit && filled());
+  /* printed but not validated yet: « Valider » next to « Imprimer » (which reprints) */
+  const pr = edit && !ST.mod && !!ST.pr && ST.pr.code === (ST.cur || {}).code;
+  $('#bValid').style.display = pr ? '' : 'none'; $('#bValid').disabled = !(pr && filled());
+  $('#bPrint').classList.toggle('pri', !pr);
   $('#bCopy').disabled = s !== 'printed' && s !== 'copied';
-  $('#bReprint').disabled = !ST.last;
+  $('#bReprint').disabled = !ST.last && !pr;
   const c = $('#code');
   if (s === 'idle') { c.textContent = 'Clique « Nouveau »'; c.className = 'code none'; } else { c.textContent = ST.cur.code; c.className = 'code'; }
   const bd = $('#coBadge'), pf = ST.x && ST.x.prefix; bd.style.display = pf ? '' : 'none';
   if (pf) { let hs = 0; for (const ch of pf) hs = (hs * 31 + ch.charCodeAt(0)) % 360; bd.textContent = pf.replace(/-+$/, ''); bd.style.background = `hsl(${hs} 65% 38%)`; }
-  $('#bPrint').textContent = ST.mod && edit ? 'Enregistrer la modification' : 'Imprimer l’étiquette';
-  $('#steps').innerHTML = s === 'idle' ? '' : ['1. Infos', '2. Étiquette imprimée', '3. Ligne copiée'].map((t, i) => `<span class="${(i === 0 && (s !== 'edit' || filled())) || (i === 1 && (s === 'printed' || s === 'copied')) || (i === 2 && s === 'copied') ? 'on' : ''}">${t}</span>`).join(' → ');
+  $('#bPrint').textContent = ST.mod && edit ? 'Enregistrer la modification' : pr ? 'Réimprimer l’étiquette' : 'Imprimer l’étiquette';
+  $('#steps').innerHTML = s === 'idle' ? '' : ['1. Infos', '2. Étiquette imprimée', '3. Validé (ligne copiée)'].map((t, i) => `<span class="${(i === 0 && (s !== 'edit' || filled())) || (i === 1 && (pr || s === 'printed' || s === 'copied')) || (i === 2 && s === 'copied') ? 'on' : ''}">${t}</span>`).join(' → ');
   preview(); segRender();
 }
 F.forEach(k => $(k).addEventListener('input', () => { if (ST.state === 'edit') { checkInfo(); setState('edit'); } }));
@@ -712,7 +719,9 @@ $('#fCar').addEventListener('change', () => {
 });
 $('#bNew').onclick = () => {
   if (ST.state === 'printed' && !confirm('La ligne de ' + ST.cur.code + ' n’a pas été copiée. Continuer quand même ?')) return;
-  if (ST.state === 'edit' && filled() && !confirm('Le code ' + ST.cur.code + ' n’a pas été imprimé. L’abandonner ?')) return;
+  if (ST.pr && ST.state === 'edit' && ST.pr.code === ST.cur.code) { if (!confirm('L’étiquette ' + ST.cur.code + ' est imprimée mais l’appareil n’est pas validé. L’abandonner ? (le code reste pris, il ne sera pas redonné)')) return; }
+  else if (ST.state === 'edit' && filled() && !confirm('Le code ' + ST.cur.code + ' n’a pas été imprimé. L’abandonner ?')) return;
+  ST.pr = null;
   const code = nextCode(); if (!code) return msg('Je n’arrive pas à calculer le code suivant.', 'err');
   ST.mod = null;
   ST.cur = { code };
@@ -775,24 +784,50 @@ function preview() {
 function printLabel(e) { const n = Math.max(1, Math.min(5, +LO.copies || 2)); $('#label').innerHTML = labelHtml(e, 'vh').repeat(n); window.print(); }
 preview();
 
+/* the entry from what is on screen */
+function curEntry() {
+  return { code: ST.cur.code, sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim(), shop: (ST.extra || {}).shop || '' };
+}
+/* what the label shows: a change after printing means the label is no longer right */
+const labelSig = e => [e.code, e.sku, e.imei, e.trk, e.date].join('|');
+/* 1) « Imprimer » prints only: the code is kept (never given again) but nothing is validated; the fields stay open */
 $('#bPrint').onclick = async () => {
   if (!filled()) return;
   if (ST.mod) return saveMod();
+  const code = ST.cur.code, again = ST.pr && ST.pr.code === code;
+  if (!again) {
+    if (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
+    const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nImprimer quand même ?')) return;
+    DB.used.push(code); saveAll();
+  }
+  const e = curEntry(); ST.pr = { code, sig: labelSig(e) };
+  printLabel(e); setState('edit');
+  msg('Étiquette ' + code + ' imprimée. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne ».', 'ok');
+  setTimeout(() => $('#bValid').focus(), 300);
+};
+/* 2) « Valider » records the device and copies its line for the WPS */
+$('#bValid').onclick = async () => {
+  if (!filled() || !ST.pr || ST.pr.code !== ST.cur.code) return;
   const code = ST.cur.code;
-  if (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
-  const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nImprimer quand même ?')) return;
-  const e = { code, sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim(), shop: (ST.extra || {}).shop || '', printed: true, copied: false };
+  const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nValider quand même ?')) return;
+  const e = { ...curEntry(), printed: true, at: new Date().toISOString() };
+  /* the label was printed with other information (SKU, IMEI…): offered to print it again before validating */
+  const changed = labelSig(e) !== ST.pr.sig, again = changed && confirm('Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de ' + code + '.\n\nRéimprimer l’étiquette corrigée ?');
   if (ST.pre) { e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? ''); ST.x.pre.delete(norm(e.trk)); }
-  DB.used.push(code); DB.list.push(e); saveAll();
+  DB.list.push(e); ST.pr = null; saveAll();
   ST.cur = e; ST.last = e;
-  /* the line is copied first, while the click still counts (after the print window the browser may refuse the clipboard) */
+  /* the line is copied first, while the click still counts (after a print window the browser may refuse the clipboard) */
   const copied = await copyText(lineOf(e)); if (copied) e.copied = true; saveAll();
   colLearn(e);
-  printLabel(e); setState(copied ? 'copied' : 'printed'); renderList(); setTimeout(() => $('#bNew').focus(), 300);
-  msg(copied ? 'Étiquette ' + code + ' imprimée et ligne déjà copiée : ' + pasteWhere(e)
-             : 'Étiquette ' + code + ' imprimée. Clique « Copier la ligne » puis colle-la dans le WPS.', 'ok');
+  if (again) printLabel(e);
+  setState(copied ? 'copied' : 'printed'); renderList(); setTimeout(() => $('#bNew').focus(), 300);
+  msg((copied ? 'Appareil ' + code + ' validé et ligne copiée : ' + pasteWhere(e) : 'Appareil ' + code + ' validé. Clique « Copier la ligne » puis colle-la dans le WPS.')
+    + (changed && !again ? '\nAttention : l’étiquette imprimée n’est plus à jour (« Réimprimer la dernière » pour la refaire).' : ''), copied ? 'ok' : 'warn');
 };
-$('#bReprint').onclick = () => { if (ST.last && confirm('Réimprimer l’étiquette ' + ST.last.code + ' (même code, même appareil) ?')) printLabel(ST.last); };
+$('#bReprint').onclick = () => {
+  if (ST.pr && ST.state === 'edit' && ST.pr.code === ST.cur.code) { const e = curEntry(); ST.pr.sig = labelSig(e); printLabel(e); return; }
+  if (ST.last && confirm('Réimprimer l’étiquette ' + ST.last.code + ' (même code, même appareil) ?')) printLabel(ST.last);
+};
 
 /* ---------- copy for the WPS: each value in its own column of this Excel, from column A ---------- */
 const pasteWhere = e => e.rowNum ? `dans le WPS, clique sur la case A de la LIGNE ${e.rowNum} (la ligne déjà préparée pour ce colis, pas une nouvelle ligne) puis Ctrl+V.` : 'dans le WPS, clique sur la case de la colonne A de la première ligne vide puis Ctrl+V.';
@@ -850,7 +885,8 @@ $('#bCopyAll').onclick = async () => {
 /* « Modifier » : reprendre un colis déjà imprimé (défaut oublié, ID…) et recopier sa ligne, sans nouveau code ni nouvelles étiquettes */
 function startMod(code) {
   const ent = DB.list.find(x => x.code === code); if (!ent) return;
-  if (ST.state === 'edit' && !ST.mod && filled() && !confirm('Le code ' + ST.cur.code + ' n’a pas été imprimé. L’abandonner pour modifier ' + code + ' ?')) return;
+  if (ST.state === 'edit' && !ST.mod && filled() && !confirm('Le code ' + ST.cur.code + (ST.pr && ST.pr.code === ST.cur.code ? ' est imprimé mais pas validé' : ' n’a pas été imprimé') + '. L’abandonner pour modifier ' + code + ' ?')) return;
+  ST.pr = null;
   ST.mod = ent; ST.cur = ent; ST.pre = null; ST.extra = { shop: ent.shop }; ST.note = '';
   $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); $('#fDate').value = ent.date || today();
   SEG.idl = ent.idl || ''; SEG.pw = ent.pw || ''; SEG.dp = (ent.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
@@ -864,7 +900,7 @@ async function saveMod() {
   ST.mod = null; ST.cur = e; ST.last = e; setState(copied ? 'copied' : 'printed'); renderList();
   msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + (e.rowNum ? ' (ligne ' + e.rowNum + ')' : '') + '.' : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
 }
-window.addEventListener('beforeunload', ev => { if (DB.list.some(x => x.printed && !x.copied)) { ev.preventDefault(); ev.returnValue = ''; } });
+window.addEventListener('beforeunload', ev => { if (DB.list.some(x => x.printed && !x.copied) || (ST.pr && ST.state === 'edit')) { ev.preventDefault(); ev.returnValue = ''; } });
 function renderList() {
   $('#list').innerHTML = DB.list.map(e => `<tr><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed ? '✓' : ''}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
   $('#bCopyAll').disabled = !DB.list.length;
@@ -2151,6 +2187,7 @@ return {QRCode:R("index"),L:R("QRErrorCorrectLevel")};})();
 /* ---------- Français / 中文 : bouton en haut à droite, retenu sur ce PC. Traduit l'écran sans toucher aux données ni à l'Excel. ---------- */
 (function () {
 const D = {
+  'Valider et copier la ligne': '确认并复制这一行', 'Réimprimer l’étiquette': '重新打印标签', '3. Validé (ligne copiée)': '3. 已确认（已复制这一行）',
   // commun
   'Glisse ici l\'Excel à jour de l\'entreprise': '把公司最新的 Excel 拖到这里',
   '(ou clique pour le choisir) — le logiciel trouve tout seul la feuille des retours et ses colonnes': '（或点击选择）— 软件会自动找到退货表和各列',
@@ -2217,6 +2254,11 @@ const D = {
   'Badge ou carte sans contact': '门禁卡或非接触卡', 'Appuyer sur chaque bouton': '每个按键都按一下', 'Bouton silencieux': '静音键', 'Tiroir SIM : pastille pas rouge': 'SIM 卡托：防水标签不是红色'
 };
 const R = [
+  [/^Étiquette (\S+) imprimée\. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne »\.$/, '$1 的标签已打印。贴上标签，检查设备，然后点“确认并复制这一行”。'],
+  [/Appareil (\S+) validé et ligne copiée : /, '$1 已确认，这一行已复制：'], [/^Appareil (\S+) validé\. Clique « Copier la ligne » puis colle-la dans le WPS\./, '$1 已确认。点“复制这一行到 WPS”，然后粘贴到 WPS。'],
+  [/Attention : l’étiquette imprimée n’est plus à jour \(« Réimprimer la dernière » pour la refaire\)\./, '注意：打印的标签已经不对了（点“重新打印上一张”重新打印）。'],
+  [/^L’étiquette (\S+) est imprimée mais l’appareil n’est pas validé\. L’abandonner \? \(le code reste pris, il ne sera pas redonné\)$/, '$1 的标签已打印，但设备还没确认。放弃吗？（这个编码保留，不会再用）'],
+  [/^Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de (\S+)\.\n\nRéimprimer l’étiquette corrigée \?$/, '$1 打印后 SKU、IMEI 或物流单号改了。\n\n重新打印改好的标签吗？'],
   [/ \(si présent\)$/, '（如果有）'], [/^\*#0\*# > Sensor \/ boutons$/, '*#0*# > Sensor / 按键'],
   [/IMEI lu sur l’appareil branché\./g, '已从连接的设备读取 IMEI。'], [/IMEI lu sur le téléphone branché\./g, '已从连接的手机读取 IMEI。'],
   [/IMEI 2 \(c’est celui que l’Excel connaît\) lu sur l’appareil branché\./g, '已读取 IMEI 2（Excel 里登记的是这个）。'], [/N° de série( \(c’est lui que l’Excel connaît\))? lu sur l’appareil branché\./g, '已从连接的设备读取序列号。'],

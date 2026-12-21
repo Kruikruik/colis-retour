@@ -1,6 +1,6 @@
 @echo off
-rem Ouvre "Enregistrement colis retour.html" dans un Chrome a part, qui imprime directement
-rem sur l'imprimante par defaut (la DYMO LabelWriter 550), sans fenetre d'impression.
+rem Ouvre "Enregistrement colis retour.html" dans un Chrome a part. A l'impression, la fenetre de Chrome
+rem s'ouvre pour choisir l'imprimante (Chrome retient la derniere choisie et le format 50 x 25 mm).
 rem Ce fichier doit rester dans le meme dossier que "Enregistrement colis retour.html".
 set "PAGE=%~dp0Enregistrement colis retour.html"
 if not exist "%PAGE%" (
@@ -19,4 +19,4 @@ if not exist "%CHROME%" (
 )
 rem Lance aussi le lecteur d'iPhone (fenetre reduite) s'il est dans le meme dossier.
 if exist "%~dp0Lecteur iPhone.ps1" start "Lecteur iPhone" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Lecteur iPhone.ps1"
-start "" "%CHROME%" --user-data-dir="%LocalAppData%\ColisRetourChrome" --kiosk-printing --no-first-run --no-default-browser-check "%PAGE%"
+start "" "%CHROME%" --user-data-dir="%LocalAppData%\ColisRetourChrome" --no-first-run --no-default-browser-check "%PAGE%"
