@@ -461,7 +461,7 @@ document.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => 
 /* ---------- form ---------- */
 /* order: tracking → SKU → IMEI; Enter (or a scanner) goes to the next field */
 /* after a scan, the cursor goes to the first empty box (SKU, then IMEI), or to « Imprimer » when everything is there */
-const focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus(); else if (!$('#bValid').disabled && ST.pr && ST.cur && ST.pr.code === ST.cur.code) $('#bValid').focus(); else if (!$('#bPrint').disabled) $('#bPrint').focus(); else if (!$('#bValid').disabled) $('#bValid').focus(); else $('#fSku').focus(); };
+const focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus({ preventScroll: true }); else if (!$('#bValid').disabled && ST.pr && ST.cur && ST.pr.code === ST.cur.code) $('#bValid').focus({ preventScroll: true }); else if (!$('#bPrint').disabled) $('#bPrint').focus({ preventScroll: true }); else if (!$('#bValid').disabled) $('#bValid').focus({ preventScroll: true }); else $('#fSku').focus({ preventScroll: true }); };
 $('#fTrk').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
 $('#fImei').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
 /* F2 = Nouveau, Ctrl+Entrée = Imprimer, puis Valider une fois l’étiquette imprimée */
@@ -840,7 +840,7 @@ $('#bPrint').onclick = async () => {
   const e = curEntry(); ST.pr = { code, sig: labelSig(e) };
   printLabel(e); setState('edit');
   msg('Étiquette ' + code + ' imprimée. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne ».', 'ok');
-  setTimeout(() => $('#bValid').focus(), 300);
+  setTimeout(() => $('#bValid').focus({ preventScroll: true }), 300);
 };
 /* 2) « Valider » records the device and copies its line for the WPS */
 $('#bValid').onclick = async () => {
@@ -860,7 +860,7 @@ $('#bValid').onclick = async () => {
   const copied = await copyText(lineOf(e)); if (copied) e.copied = true; saveAll();
   colLearn(e);
   if (again) printLabel(e);
-  setState(copied ? 'copied' : 'printed'); renderList(); setTimeout(() => $('#bNew').focus(), 300);
+  setState(copied ? 'copied' : 'printed'); renderList(); setTimeout(() => $('#bNew').focus({ preventScroll: true }), 300);
   msg((copied ? 'Appareil ' + code + ' validé et ligne copiée : ' + pasteWhere(e) : 'Appareil ' + code + ' validé. Clique « Copier la ligne » puis colle-la dans le WPS.')
     + (changed && !again ? '\nAttention : l’étiquette imprimée n’est plus à jour (« Réimprimer la dernière » pour la refaire).' : ''), copied ? 'ok' : 'warn');
 };
