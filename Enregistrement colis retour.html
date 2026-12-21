@@ -911,7 +911,9 @@ function preview() {
   const L0 = $('#preview .lab'); if (L0) L0.style.transform = `translate(${(+LO.dx || 0) * 5.76}px,${(+LO.dy || 0) * 5.76}px)`;
 }
 /* 1 % of the label height = 0.25 mm (label 54 × 25 mm, printed turned on the 25 × 54 paper) */
-function printLabel(e) { const n = Math.max(1, Math.min(5, +LO.copies || 2)); $('#label').innerHTML = ('<div class="pg">' + labelHtml(e, 'px').replace(/(\d+(?:\.\d+)?)px/g, (m, v) => (v * 0.25).toFixed(2) + 'mm') + '</div>').repeat(n); lOff(); window.print(); }
+/* sealed new phone (未拆封) or empty parcel (空包裹): nothing to stick a 2nd label on, only the box → 1 label */
+const oneLabel = e => /(^|\s)未拆封(\s|$)/.test(String(e.dp || '')) || /^空包裹/.test(String(e.sku || ''));
+function printLabel(e) { const n = oneLabel(e) ? 1 : Math.max(1, Math.min(5, +LO.copies || 2)); $('#label').innerHTML = ('<div class="pg">' + labelHtml(e, 'px').replace(/(\d+(?:\.\d+)?)px/g, (m, v) => (v * 0.25).toFixed(2) + 'mm') + '</div>').repeat(n); lOff(); window.print(); }
 preview();
 
 /* the entry from what is on screen */
