@@ -230,6 +230,25 @@ td.sku{white-space:normal}
 .ti.ok{text-decoration:line-through;color:#98a2b3;background:#f2f4f7;border-color:#eaecf0}.ti.hs{text-decoration:line-through;color:#c4321c;background:#fef3f2;border-color:#fecdca}
 .ck.flash{outline:3px solid var(--acc);outline-offset:1px}
 #mobStat{margin-top:6px}
+.cg{font-weight:700;margin:14px 0 4px;color:var(--ink)}
+.ck{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid #eaecf0;border-radius:8px;margin:4px 0;background:#fff}
+.ck.ok{background:#f0fdf4;border-color:#abefc6}.ck.hs{background:#fef3f2;border-color:#fecdca}
+.ckl{min-width:0}.ckl .mut{font-size:12px}
+.ckb{display:flex;gap:6px;flex:none}.ckb button{padding:7px 14px}
+.ckb button[data-v=ok].on{background:#12805c;border-color:#12805c;color:#fff}.ckb button[data-v=hs].on{background:#c4321c;border-color:#c4321c;color:#fff}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;vertical-align:1px}
+.tag.a{background:#e0eaff;color:#1f5eff}.tag.o{background:#fef0c7;color:#93370d}
+.step{font-size:17px;font-weight:700;margin:18px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-size:14px}
+.okt{color:var(--ok);font-weight:700;font-size:13px}
+.step .n.x{background:#98a2b3}
+.todo{border:1px solid #c7d7fe;background:#f5f8ff;border-radius:10px;padding:10px 12px;margin:8px 0}
+.todo .th{font-weight:700;margin-bottom:4px}
+.tg{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:4px 0}.tg>b{min-width:150px;font-size:13px}
+.ti{display:inline-block;padding:2px 9px;border-radius:999px;background:#fff;border:1px solid #d0d5dd;cursor:pointer;font-size:13px;margin:1px 0}
+.ti.ok{text-decoration:line-through;color:#98a2b3;background:#f2f4f7;border-color:#eaecf0}.ti.hs{text-decoration:line-through;color:#c4321c;background:#fef3f2;border-color:#fecdca}
+.ck.flash{outline:3px solid var(--acc);outline-offset:1px}
+#mobStat{margin-top:6px}
 </style></head><body>
 <main>
 <h1>Test appareils</h1>
@@ -1777,10 +1796,10 @@ const CHECKS = [
 const APPEAR = [['Écran rayé', '屏幕划痕'], ['Vitre arrière rayée', '后玻璃划痕'], ['Écran fissuré', '屏幕碎'], ['Bloc écran', '屏幕坏'], ['Vitre arrière fissurée', '后玻璃碎'], ['Coque rayée', '壳花']];
 const ALLZ = new Map([...CHECKS.flatMap(g => g.items.map(o => [o.z, o.f])), ...APPEAR.map(([f, z]) => [z, f])]);
 /* the registration often writes the same problem in other words (震动异常 for 震动坏, 不读卡 for 无服务/不读卡…) */
-const KW = { '换过屏': /换.?屏/, '屏幕有斑/坏点': /斑|坏点|亮点|黑点/, '烧屏': /烧屏|残影/, '触摸失灵': /触摸|触屏|失灵/, '无原彩': /原彩/, '面容失效': /面容|face\s*id/i, '指纹失效': /指纹/,
-  '后摄问题': /后摄|后置摄像/, '前摄问题': /前摄|前置摄像/, '变焦/防抖问题': /变焦|防抖/, '闪光灯坏': /闪光/, '镜头进灰/模糊': /进灰|模糊/, '扬声器坏': /扬声器|喇叭|外放/, '听筒坏': /听筒/, '麦克风坏': /麦克风|话筒|送话/,
-  'WiFi/蓝牙坏': /wifi|蓝牙/i, '无服务/不读卡': /无服务|不读卡|读卡|信号/, 'NFC坏': /nfc/i, '不充电': /不充电|充电异常/, '无线充坏': /无线充/, '按键坏': /按键|按钮|开关键|电源键|开机键/, '震动坏': /震动|振动/,
-  '电池效率低': /电池/, '重启/主板问题': /重启|主板|死机/, '进水': /进水|氧化/, '屏幕划痕': /屏幕划痕|屏划/, '后玻璃划痕': /后玻璃划痕|后盖划/, '屏幕碎': /屏幕碎|屏碎|屏爆|碎屏/, '后玻璃碎': /后玻璃碎|后盖碎/, '壳花': /壳花|边框花/, '屏幕坏': /屏幕坏|不显示|显示异常|黑屏/ };
+const KW = { '换过屏': /换.?屏/, '屏幕有斑/坏点': /斑|坏点|亮点|黑点/, '烧屏': /烧屏|残影/, '触摸失灵': /触摸|触屏|失灵|误触/, '无原彩': /原彩/, '面容失效': /面容|face\s*id/i, '指纹失效': /指纹/,
+  '后摄问题': /后摄|后置摄像|后相打不开|相机故障/, '前摄问题': /前摄|前置摄像|前相打不开/, '变焦/防抖问题': /变焦|防抖/, '闪光灯坏': /闪光|电筒/, '镜头进灰/模糊': /进灰|模糊|有灰/, '扬声器坏': /扬声器|喇叭|外放/, '听筒坏': /听筒/, '麦克风坏': /麦克风|话筒|送话/,
+  'WiFi/蓝牙坏': /wifi|蓝牙/i, '无服务/不读卡': /无服务|不读卡|读卡|信号/, 'NFC坏': /nfc/i, '不充电': /不充电|充电异常|充不进电|尾插/, '无线充坏': /无线充/, '按键坏': /按键|按钮|开关键|电源键|开机键|音量|静音键/, '震动坏': /震动|振动/,
+  '电池效率低': /电池/, '重启/主板问题': /重启|主板|死机/, '进水': /进水|氧化/, '屏幕划痕': /屏幕划痕|屏划/, '后玻璃划痕': /后玻璃划痕|后盖划/, '屏幕碎': /屏幕碎|屏碎|屏爆|碎屏/, '后玻璃碎': /后玻璃碎|后盖碎/, '壳花': /壳花|边框花/, '屏幕坏': /屏幕坏|不显示|显示异常|黑屏|白屏|亮线|色块|花屏|屏闪|闪屏|只显示图标|白苹果/ };
 const oldText = () => T.row && T.x.map.dp != null ? String(T.row[T.x.map.dp] ?? '').trim() : '';
 const oldHas = z => { const o = oldText(); return !!o && (o.includes(z) || (KW[z] ? KW[z].test(o) : false)); };
 const RKEY = 'testAppareils.ras';
