@@ -37,6 +37,9 @@ td.sku{white-space:normal}
 .seg.off button{opacity:.45;pointer-events:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips span{background:var(--acc);color:#fff;border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;display:inline-flex;align-items:center;gap:4px}.chips button{border:0;background:transparent;color:#fff;padding:0 6px;font-size:15px;cursor:pointer}
 .acw{position:relative}
+.zht{color:#7a4b00;font-style:normal;font-weight:600}
+#skuTr{margin-top:4px;font-size:14px}
+html[lang=zh-CN] .frOnly{display:none!important}
 .ac{display:none;position:absolute;z-index:5;left:0;right:0;top:100%;margin-top:2px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(16,24,40,.12);max-height:320px;overflow:auto}
 .ac div{padding:7px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
 .ac div.on,.ac div:hover{background:#eef3ff}
@@ -82,7 +85,7 @@ td.sku{white-space:normal}
     <button id="bNew" class="pri" disabled title="Raccourci : F2">Nouveau</button>
   </div>
   <div class="row"><label for="fTrk">N° de suivi</label><input id="fTrk" autocomplete="off" disabled></div>
-  <div class="row"><label for="fSku">SKU</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><div id="ac" class="ac"></div></div></div>
+  <div class="row"><label for="fSku">SKU</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><div id="ac" class="ac"></div><div id="skuTr" class="zht frOnly noi18n" style="display:none"></div></div></div>
   <div class="row"><label for="fImei">IMEI / SN <span class="mut">(ou n° de suivi)</span></label><input id="fImei" autocomplete="off" disabled></div>
   <div class="row" id="devRow" style="display:none"><label>Appareil branché</label><div id="dev" class="mut"></div></div>
   <div id="qrBox" style="display:none;margin:0 0 12px;padding:12px;border:1px solid #ddd;border-radius:10px;background:#fff">
@@ -341,7 +344,7 @@ async function openFile(f) {
     const gq = new Map(); for (const [s, n] of [...fq].sort((a, b) => b[1] - a[1])) { const k = skuKey(s) || s.toLowerCase(), g = gq.get(k); if (g) { g.n += n; g.alt.push(s); } else gq.set(k, { s, n, key: k, alt: [s] }); }
     /* k = what the search looks in: every spelling of this SKU + its key (so « noir » finds « 黑色 ») */
     x.canon = new Map([...gq.values()].map(g => [g.key, g.s]));
-    x.skus = [...gq.values()].sort((a, b) => b.n - a.n).map(g => ({ s: g.s, n: g.n, key: g.key, alt: g.alt, k: g.s.toLowerCase(), ks: [...g.alt, g.key].join(' | ').toLowerCase() }));
+    x.skus = [...gq.values()].sort((a, b) => b.n - a.n).map(g => ({ s: g.s, n: g.n, key: g.key, alt: g.alt, k: g.s.toLowerCase(), ks: [...g.alt, g.key, zhSearch(g.s)].join(' | ').toLowerCase() }));
     /* carriers: the spellings used in this Excel (the most used one when it is written several ways), most used first */
     const cf = new Map(); if (mp.car != null) for (const r of x.rows) { const v = String(r[mp.car] || '').trim(); if (!v || /\d{4}/.test(v) || v.length > 25) continue; const k = v.toLowerCase(); const o = cf.get(k) || { n: 0, sp: new Map() }; o.n++; o.sp.set(v, (o.sp.get(v) || 0) + 1); cf.set(k, o); }
     for (const d of ['chronopost', 'DHL', 'ups', 'colissimo']) if (!cf.has(d.toLowerCase())) cf.set(d.toLowerCase(), { n: 0, sp: new Map([[d, 1]]) });
@@ -403,6 +406,46 @@ function skuAlts(t) {
   if (/^\d+$/.test(t)) return [new RegExp('(^|[^\\d])' + t + '([^\\d]|$)')];   /* 15 does not match 150 or 1500 */
   return [t];
 }
+/* ---------- Chinese words in the SKU (colours, versions): French translation for the French colleagues ---------- */
+const ZHC = [
+  ['原色钛金属', 'Titane naturel', 'natural titanium'], ['白色钛金属', 'Titane blanc', 'white titanium'], ['黑色钛金属', 'Titane noir', 'black titanium'],
+  ['蓝色钛金属', 'Titane bleu', 'blue titanium'], ['沙漠色钛金属', 'Titane désert', 'desert titanium'], ['钛银蓝', 'Titane bleu argent', 'titanium silverblue'],
+  ['钛灰', 'Titane gris', 'titanium gray'], ['钛黑', 'Titane noir', 'titanium black'], ['钛银', 'Titane argent', 'titanium silver'], ['钛蓝', 'Titane bleu', 'titanium blue'],
+  ['钛金属', 'Titane', 'titanium'],
+  ['深空灰', 'Gris sidéral', 'space gray'], ['太空灰', 'Gris sidéral', 'space gray'], ['深空黑', 'Noir sidéral', 'space black'], ['星光', 'Lumière stellaire', 'starlight'],
+  ['午夜绿', 'Vert nuit', 'midnight green'], ['午夜黑', 'Noir minuit', 'midnight black'], ['午夜', 'Minuit', 'midnight'],
+  ['远峰蓝', 'Bleu alpin', 'sierra blue'], ['苍岭绿', 'Vert alpin', 'alpine green'], ['暗紫', 'Violet intense', 'deep purple'], ['深紫', 'Violet intense', 'deep purple'],
+  ['暗夜紫', 'Violet nuit', 'purple'], ['石墨', 'Graphite', 'graphite'], ['海蓝', 'Bleu Pacifique', 'pacific blue'], ['群青', 'Outremer', 'ultramarine'],
+  ['深青', 'Sarcelle', 'teal'], ['宇宙橙', 'Orange cosmique', 'cosmic orange'], ['深蓝', 'Bleu intense', 'deep blue'], ['雾蓝', 'Bleu brume', 'mist blue'], ['青雾蓝', 'Bleu brume', 'mist blue'],
+  ['薰衣草紫', 'Lavande', 'lavender'], ['薰衣草', 'Lavande', 'lavender'], ['鼠尾草绿', 'Sauge', 'sage'], ['浅金', 'Or clair', 'light gold'], ['玫瑰金', 'Or rose', 'rose gold'],
+  ['天蓝', 'Bleu ciel', 'sky blue'], ['冰蓝', 'Bleu glacier', 'icy blue'], ['薄荷绿', 'Menthe', 'mint'], ['奶油', 'Crème', 'cream'], ['紫罗兰', 'Violet', 'violet'],
+  ['青柠', 'Citron vert', 'lime'], ['海军蓝', 'Bleu marine', 'navy'], ['幻影黑', 'Noir', 'phantom black'], ['曜石黑', 'Noir obsidienne', 'onyx black'], ['云雾白', 'Blanc', 'cloud white'],
+  ['银白', 'Blanc argent', 'silver'], ['亮黑', 'Noir brillant', 'jet black'], ['磨砂黑', 'Noir mat', 'black'], ['珊瑚', 'Corail', 'coral'], ['粉红', 'Rose', 'pink'],
+  ['黑色', 'Noir', 'black'], ['白色', 'Blanc', 'white'], ['银色', 'Argent', 'silver'], ['金色', 'Or', 'gold'], ['灰色', 'Gris', 'gray'], ['粉色', 'Rose', 'pink'],
+  ['红色', 'Rouge', 'red'], ['蓝色', 'Bleu', 'blue'], ['绿色', 'Vert', 'green'], ['黄色', 'Jaune', 'yellow'], ['紫色', 'Violet', 'purple'], ['橙色', 'Orange', 'orange'],
+  ['青色', 'Turquoise', 'teal'], ['棕色', 'Marron', 'brown'], ['米色', 'Beige', 'beige'],
+  ['国行', 'version Chine', 'cn'], ['港版', 'version Hong Kong', 'hk'], ['美版', 'version US', 'us'], ['日版', 'version Japon', 'jp'], ['欧版', 'version Europe', 'eu'], ['韩版', 'version Corée', 'kr'],
+  ['全网通', 'tous opérateurs', ''], ['有锁', 'bloqué opérateur', 'locked'], ['无锁', 'débloqué', 'unlocked'], ['双卡', 'double SIM', 'dual sim'], ['单卡', 'SIM unique', 'single sim'],
+  ['英寸', 'pouces', ''], ['寸', 'pouces', ''],
+  /* short forms of the A9-style SKUs (S21FE灰(M)小花, NOTE20U 12+256-黑-5G-韩) */
+  ['黑', 'Noir', 'black'], ['白', 'Blanc', 'white'], ['蓝', 'Bleu', 'blue'], ['绿', 'Vert', 'green'], ['灰', 'Gris', 'gray'], ['红', 'Rouge', 'red'],
+  ['金', 'Or', 'gold'], ['紫', 'Violet', 'purple'], ['银', 'Argent', 'silver'], ['粉', 'Rose', 'pink'], ['黄', 'Jaune', 'yellow'], ['橙', 'Orange', 'orange'],
+  ['棕', 'Marron', 'brown'], ['小花', 'petites marques', ''], ['美', 'version US', 'us'], ['欧', 'version Europe', 'eu'], ['韩', 'version Corée', 'kr'],
+  ['港', 'version Hong Kong', 'hk'], ['原', 'd’origine', ''], ['红米', 'Redmi', 'redmi'], ['平板', 'tablette', ''], ['手表', 'montre', 'watch'], ['款', 'modèle', '']
+].sort((a, b) => b[0].length - a[0].length);
+const ZHRE = new RegExp('(\\d+成新|' + ZHC.map(a => a[0]).join('|') + ')色?', 'g'), ZHM = new Map(ZHC.map(a => [a[0], a]));
+/* « 粉色 = Rose · 国行 = version Chine », or '' when the SKU has no Chinese word we know */
+function zhGloss(sku) {
+  const out = [], seen = new Set();
+  String(sku || '').replace(ZHRE, (w, k) => { if (!seen.has(w)) { seen.add(w); const m = k.match(/^(\d+)成新$/); out.push([w, m ? 'état ' + m[1] + '/10' : ZHM.get(k)[1]]); } return w; });
+  return out;
+}
+const zhWords = sku => zhGloss(sku).map(([, fr]) => fr).join(', ');
+const zhSearch = sku => { const o = []; String(sku || '').replace(ZHRE, (w, k) => { const a = ZHM.get(k); if (a) o.push(a[1], a[2]); return w; }); return o.join(' ').toLowerCase(); };
+function skuTr() {
+  const g = zhGloss($('#fSku').value), el = $('#skuTr'); if (!el) return;
+  el.innerHTML = g.map(([w, fr]) => `<b>${esc(w)}</b> = ${esc(fr)}`).join(' · '); el.style.display = g.length ? '' : 'none';
+}
 /* ---------- SKU search: every word typed must be in the SKU (s22 128 black); ↑ ↓ Entrée ; or keep what was typed (new SKU) ---------- */
 const AC = { items: [], i: -1 };
 function acRender() {
@@ -416,7 +459,7 @@ function acRender() {
   const exact = ST.x.skus.some(o => o.k === q || o.alt?.some(a => a.toLowerCase() === q));
   AC.items = hits.map(o => o.s); if (!exact) AC.items.push(null);
   if (AC.i >= AC.items.length) AC.i = AC.items.length - 1;
-  box.innerHTML = hits.map((o, i) => `<div data-i="${i}" class="${i === AC.i ? 'on' : ''}"><span>${esc(o.s)}</span><small>${o.n}×</small></div>`).join('')
+  box.innerHTML = hits.map((o, i) => `<div data-i="${i}" class="${i === AC.i ? 'on' : ''}"><span>${esc(o.s)}${zhWords(o.s) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(o.s))})</em>` : ''}</span><small>${o.n}×</small></div>`).join('')
     + (exact ? '' : `<div data-i="${hits.length}" class="new ${AC.i === hits.length ? 'on' : ''}">Nouveau SKU : « ${esc($('#fSku').value.trim())} »</div>`);
   box.style.display = 'block';
 }
@@ -425,7 +468,7 @@ function acPick(i) {
   $('#ac').style.display = 'none'; AC.i = -1;
   $('#fSku').dispatchEvent(new Event('input')); $('#ac').style.display = 'none'; setTimeout(focusNext, 0);
 }
-$('#fSku').addEventListener('input', e => { if (e.isTrusted) { AC.i = -1; acRender(); } });
+$('#fSku').addEventListener('input', e => { skuTr(); if (e.isTrusted) { AC.i = -1; acRender(); } });
 $('#fSku').addEventListener('focus', acRender);
 $('#fSku').addEventListener('keydown', e => {
   if ($('#ac').style.display !== 'block') return;
@@ -473,7 +516,7 @@ document.addEventListener('keydown', e => {
 const F = ['#fSku', '#fImei', '#fTrk', '#fTrk2', '#fCar', '#fDate', '#fOrd'];
 const filled = () => $('#fSku').value.trim() && $('#fTrk').value.trim();
 function setState(s) {
-  ST.state = s; const edit = s === 'edit';
+  ST.state = s; const edit = s === 'edit'; skuTr();
   F.forEach(k => $(k).disabled = !edit);
   $('#bPrint').disabled = !(edit && filled());
   /* « Valider » is always there next to « Imprimer »: printing first is not required; once printed, « Imprimer » reprints */
@@ -943,7 +986,7 @@ async function saveMod() {
 }
 window.addEventListener('beforeunload', ev => { if (DB.list.some(x => x.printed && !x.copied) || (ST.pr && ST.state === 'edit')) { ev.preventDefault(); ev.returnValue = ''; } });
 function renderList() {
-  $('#list').innerHTML = DB.list.map(e => `<tr><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
+  $('#list').innerHTML = DB.list.map(e => `<tr><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
   $('#bCopyAll').disabled = !DB.list.length;
 }
 /* a line registered by mistake: it leaves the list and its code is freed. If it was the last code, « Nouveau » gives it again;
