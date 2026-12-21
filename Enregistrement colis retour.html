@@ -1,66 +1,338 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>Enregistrement colis retour</title>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Enregistrement colis retour</title>
 <style>
-:root{--bg:#f4f5f7;--ink:#16181d;--mut:#667085;--line:#d0d5dd;--acc:#1f5eff;--ok:#12805c;--bad:#c4321c;--warn:#b54708}
+:root{
+  --bg:#eef2f7;
+  --surface:#ffffff;
+  --surface-2:#f8fafc;
+  --ink:#0f172a;
+  --ink-2:#334155;
+  --mut:#64748b;
+  --line:#dbe3ee;
+  --line-2:#cbd5e1;
+  --acc:#2563eb;
+  --acc-d:#1d4ed8;
+  --acc-soft:#eff6ff;
+  --ok:#059669;
+  --ok-d:#047857;
+  --ok-soft:#ecfdf5;
+  --bad:#dc2626;
+  --bad-soft:#fef2f2;
+  --warn:#d97706;
+  --warn-soft:#fffbeb;
+  --shadow:0 1px 2px rgba(15,23,42,.05),0 10px 26px -14px rgba(15,23,42,.12);
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif}
-main{max-width:980px;margin:0 auto;padding:20px 16px 40px}
-h1{font-size:22px;margin:0 0 14px}
-.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
-#drop{border:2px dashed var(--line);text-align:center;padding:22px;cursor:pointer;color:var(--mut)}
-#drop.over{border-color:var(--acc);background:#eef3ff}
-#drop b{color:var(--ink)}
-.row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;margin:8px 0}
-label{font-weight:600}
-input,select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff}
-input:disabled{background:#f2f4f7;color:#98a2b3}
-.code{font:700 34px/1 ui-monospace,Consolas,monospace;letter-spacing:1px}
-.code.none{color:#98a2b3;font-size:20px}
-.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
-button{font:600 15px system-ui,Segoe UI,Arial;padding:11px 18px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
-button:disabled{opacity:.4;cursor:not-allowed}
-.msg{margin-top:12px;padding:10px 12px;border-radius:8px;display:none;white-space:pre-line}
-.msg.err{display:block;background:#fef3f2;color:var(--bad);border:1px solid #fecdca}
-.msg.warn{display:block;background:#fffaeb;color:var(--warn);border:1px solid #fedf89}
-.msg.ok{display:block;background:#ecfdf3;color:var(--ok);border:1px solid #abefc6}
+body{
+  margin:0;
+  color:var(--ink);
+  font:15px/1.48 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+  background:
+    radial-gradient(ellipse 70% 45% at 10% -5%,rgba(37,99,235,.09),transparent 60%),
+    radial-gradient(ellipse 60% 40% at 92% 4%,rgba(5,150,105,.07),transparent 55%),
+    var(--bg);
+  min-height:100vh;
+}
+main{max-width:1020px;margin:0 auto;padding:18px 16px 48px}
+
+/* Top header banner */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  background:linear-gradient(135deg,#0f172a 0%,#1e293b 58%,#1e3a8a 100%);
+  color:#fff;border-radius:16px;padding:16px 20px;margin-bottom:16px;
+  box-shadow:0 12px 28px -14px rgba(15,23,42,.45);
+  position:relative;overflow:hidden;
+}
+.topbar::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 85% 20%,rgba(96,165,250,.22),transparent 48%);
+}
+.brand{display:flex;align-items:center;gap:12px;position:relative;z-index:1}
+.brand-ic{
+  width:40px;height:40px;border-radius:11px;flex:none;
+  background:linear-gradient(135deg,#3b82f6,#1d4ed8);
+  display:grid;place-items:center;
+  box-shadow:0 6px 14px -4px rgba(37,99,235,.6),inset 0 1px 0 rgba(255,255,255,.28);
+}
+.topbar h1{font-size:21px;font-weight:750;letter-spacing:-.015em;margin:0;line-height:1.2}
+.brand-pill{
+  position:relative;z-index:1;
+  font:700 11px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;
+  color:#bfdbfe;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);
+  padding:6px 10px;border-radius:999px;margin-right:76px;
+}
+
+/* Cards */
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow);
+}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.card-title{font-size:16px;font-weight:700;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
+.card-title .dot{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}
+
+/* Dropzone */
+#drop{
+  border:2px dashed #cbd5e1;border-radius:12px;text-align:center;
+  padding:20px 16px;cursor:pointer;color:var(--mut);
+  background:linear-gradient(180deg,#fafcff 0%,#f8fafc 100%);
+  transition:border-color .18s ease,background .18s ease,transform .15s ease,box-shadow .18s ease;
+}
+#drop:hover{border-color:#93c5fd;background:#f4f8ff}
+#drop.over{
+  border-color:var(--acc);background:#eaf1ff;transform:scale(1.006);
+  box-shadow:0 0 0 4px rgba(37,99,235,.12);
+}
+#drop.loaded{
+  padding:12px 16px;border-color:#a7f3d0;
+  background:linear-gradient(180deg,#f6fef9 0%,#ecfdf5 100%);
+}
+#drop .drop-ic{
+  width:34px;height:34px;margin:0 auto 6px;border-radius:10px;
+  background:#e0ecff;color:var(--acc);display:grid;place-items:center;
+  transition:transform .18s ease,background .18s ease,color .18s ease;
+}
+#drop.over .drop-ic{transform:translateY(-2px) scale(1.06);background:var(--acc);color:#fff}
+#drop.loaded .drop-ic{width:26px;height:26px;margin-bottom:4px;background:#d1fae5;color:var(--ok)}
+#drop b{color:var(--ink);font-size:15px}
+#xinfo{line-height:1.55}
+#xinfo a{color:var(--acc);font-weight:600;text-decoration:none;border-bottom:1px dashed rgba(37,99,235,.4)}
+#xinfo a:hover{border-bottom-style:solid}
+
+/* Parcel Hero Bar */
+.hero-bar{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);
+  border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:14px;
+}
+#coBadge{
+  box-shadow:0 6px 14px -6px rgba(15,23,42,.38),inset 0 1px 0 rgba(255,255,255,.25);
+  letter-spacing:.02em;
+}
+.code{
+  font:800 34px/1.05 ui-monospace,SFMono-Regular,Consolas,monospace;
+  letter-spacing:1px;color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.code.none{color:#94a3b8;font-size:19px;font-weight:600;font-family:inherit;letter-spacing:0}
+@keyframes codePop{0%{transform:scale(.94);opacity:.5}60%{transform:scale(1.03)}100%{transform:scale(1);opacity:1}}
+.code.pop{animation:codePop .26s cubic-bezier(.22,1,.36,1)}
+
+/* Section dividers inside form */
+.sec-div{
+  display:flex;align-items:center;gap:8px;margin:16px 0 10px;
+  font-size:11.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);
+}
+.sec-div:first-of-type{margin-top:4px}
+.sec-div::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line) 0%,transparent 100%)}
+.sec-div .sdot{width:6px;height:6px;border-radius:50%;background:var(--acc);opacity:.8}
+.sec-div.diag .sdot{background:var(--warn)}
+.sec-div.log .sdot{background:var(--ok)}
+
+/* Form grid */
+.row{display:grid;grid-template-columns:160px 1fr;gap:10px 12px;align-items:center;margin:9px 0}
+label{font-weight:600;color:var(--ink-2);font-size:14px}
+input,select{
+  font:inherit;padding:9px 12px;border:1px solid var(--line-2);border-radius:10px;
+  width:100%;background:#fff;color:var(--ink);
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+input:hover:not(:disabled),select:hover:not(:disabled){border-color:#94a3b8}
+input:focus,select:focus{
+  outline:none;border-color:var(--acc);
+  box-shadow:0 0 0 3px rgba(37,99,235,.15);
+}
+input:disabled,select:disabled{background:#f1f5f9;color:#94a3b8;border-color:#e2e8f0}
+#fTrk,#fTrk2,#fImei{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:14.5px;letter-spacing:.2px}
+
+/* Buttons */
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #edf2f7}
+button{
+  font:600 14.5px system-ui,-apple-system,Segoe UI,Arial,sans-serif;
+  padding:10px 17px;border-radius:10px;border:1px solid var(--line-2);
+  background:#fff;color:var(--ink);cursor:pointer;box-shadow:var(--shadow-sm);
+  transition:transform .1s ease,background .15s ease,border-color .15s ease,box-shadow .15s ease,color .15s ease;
+}
+button:hover:not(:disabled){background:#f8fafc;border-color:#94a3b8}
+button:active:not(:disabled){transform:translateY(1px) scale(.985)}
+button.pri{
+  background:linear-gradient(180deg,#3b82f6 0%,#2563eb 100%);
+  border-color:var(--acc-d);color:#fff;
+  box-shadow:0 6px 14px -6px rgba(37,99,235,.55),inset 0 1px 0 rgba(255,255,255,.2);
+}
+button.pri:hover:not(:disabled){
+  background:linear-gradient(180deg,#2563eb 0%,#1d4ed8 100%);
+  border-color:#1e40af;
+}
+#bNew::before{content:"+ ";font-weight:800}
+#bValid.pri{
+  background:linear-gradient(180deg,#10b981 0%,#059669 100%);
+  border-color:var(--ok-d);
+  box-shadow:0 6px 16px -6px rgba(5,150,105,.6),inset 0 1px 0 rgba(255,255,255,.22);
+}
+#bValid.pri:hover:not(:disabled){background:linear-gradient(180deg,#059669 0%,#047857 100%)}
+#bCancelMod{color:var(--bad);border-color:#fecaca;background:#fff5f5}
+#bCancelMod:hover:not(:disabled){background:#fee2e2;border-color:#fca5a5}
+button:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+
+/* Messages */
+@keyframes msgIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+.msg{
+  margin-top:12px;padding:11px 14px;border-radius:10px;display:none;
+  white-space:pre-line;font-size:14px;line-height:1.48;border-left-width:4px;
+  animation:msgIn .18s ease-out;
+}
+.msg.err{display:block;background:var(--bad-soft);color:#991b1b;border:1px solid #fecaca;border-left:4px solid var(--bad)}
+.msg.warn{display:block;background:var(--warn-soft);color:#92400e;border:1px solid #fde68a;border-left:4px solid var(--warn)}
+.msg.ok{display:block;background:var(--ok-soft);color:#065f46;border:1px solid #a7f3d0;border-left:4px solid var(--ok)}
 .mut{color:var(--mut);font-size:13px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{border-bottom:1px solid #eaecf0;padding:6px;text-align:left;white-space:nowrap}
-td.sku{white-space:normal}
-.steps{display:flex;gap:6px;margin:4px 0 0;font-size:13px;color:var(--mut)}
-.steps span.on{color:var(--ok);font-weight:700}
-#label{display:none}
-.seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button{padding:8px 12px;font-weight:500}
-.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+
+/* Stepper */
+.steps{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 0;font-size:12.5px;color:var(--mut)}
+.steps span{padding:3px 10px;border-radius:999px;background:#f1f5f9;border:1px solid #e2e8f0;transition:all .18s ease}
+.steps span.on{background:#dcfce7;border-color:#86efac;color:#065f46;font-weight:700}
+
+/* Segmented pills & chips */
+.seg{display:flex;flex-wrap:wrap;gap:7px}
+.seg button{
+  padding:7px 13px;font-weight:550;font-size:13.5px;border-radius:9px;
+  background:#f8fafc;border-color:#d8e1ec;color:var(--ink-2);box-shadow:none;
+}
+.seg button:hover:not(:disabled){background:#eff6ff;border-color:#93c5fd;color:var(--acc-d)}
+.seg button.on{
+  background:linear-gradient(180deg,#3b82f6 0%,#2563eb 100%);
+  border-color:var(--acc-d);color:#fff;
+  box-shadow:0 4px 10px -4px rgba(37,99,235,.55);
+}
+.seg button.on::before{content:"✓ ";font-weight:800}
+.seg[data-f="pw"] button.on{
+  background:linear-gradient(180deg,#ef4444 0%,#dc2626 100%);
+  border-color:#b91c1c;box-shadow:0 4px 10px -4px rgba(220,38,38,.55);
+}
+.seg[data-f="idl"] button.on{
+  background:linear-gradient(180deg,#f59e0b 0%,#d97706 100%);
+  border-color:#b45309;box-shadow:0 4px 10px -4px rgba(217,119,6,.55);
+}
 .seg.off button{opacity:.45;pointer-events:none}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips span{background:var(--acc);color:#fff;border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;display:inline-flex;align-items:center;gap:4px}.chips button{border:0;background:transparent;color:#fff;padding:0 6px;font-size:15px;cursor:pointer}
+#bEmpty{padding:7px 13px;font-size:13.5px;border-radius:9px;background:#fffbeb;border-color:#fcd34d;color:#92400e}
+#bEmpty:hover:not(:disabled){background:#fef3c7;border-color:#f59e0b}
+#bEmpty.on{
+  background:linear-gradient(180deg,#92400e 0%,#78350f 100%);
+  color:#fff;border-color:#78350f;box-shadow:0 4px 10px -4px rgba(120,53,15,.5);
+}
+#bEmpty.on::before{content:"✓ "}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips span{
+  background:linear-gradient(180deg,#3b82f6,#2563eb);color:#fff;
+  border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;font-weight:500;
+  display:inline-flex;align-items:center;gap:4px;box-shadow:0 2px 6px -2px rgba(37,99,235,.45);
+}
+.chips button{border:0;background:transparent;color:#fff;padding:0 6px;font-size:15px;cursor:pointer;box-shadow:none}
+.chips button:hover{color:#dbeafe;background:transparent}
+
+/* Device connected & suggestions */
+#dev{
+  background:linear-gradient(180deg,#f0f9ff 0%,#e0f2fe 100%);
+  border:1px solid #bae6fd;border-radius:10px;padding:10px 13px;color:#0c4a6e;line-height:1.5;
+}
+#dev button{padding:4px 10px;font-size:12.5px;border-radius:7px;margin-left:4px;vertical-align:middle}
+#sugg{
+  background:#f5f8ff;border:1px solid #dbeafe;border-radius:10px;padding:8px 10px;
+}
+#sugg button{background:#fff;border-color:#bfdbfe;color:#1e40af}
+#sugg button:hover{background:#dbeafe;border-color:#60a5fa}
+#qrBox{
+  margin:8px 0 12px;padding:14px 16px;border:1px solid #cbd5e1;border-radius:12px;
+  background:linear-gradient(180deg,#ffffff 0%,#f8fafc 100%);
+  box-shadow:0 12px 24px -14px rgba(15,23,42,.22);
+}
+#qrClose{padding:5px 12px;font-size:13px;border-radius:8px}
+
+/* Autocomplete */
 .acw{position:relative}
-#list tr.nc td{background:#fff8db}
-#bEmpty.on{background:#7a4b00;color:#fff;border-color:#7a4b00}
-.zht{color:#7a4b00;font-style:normal;font-weight:600}
-#skuTr{margin-top:4px;font-size:14px}
+.zht{color:#9a5400;font-style:normal;font-weight:600}
+#skuTr{margin-top:5px;font-size:13.5px;background:#fffbeb;border:1px solid #fde68a;border-radius:7px;padding:3px 9px;display:inline-block}
 html[lang=zh-CN] .frOnly{display:none!important}
-.ac{display:none;position:absolute;z-index:5;left:0;right:0;top:100%;margin-top:2px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(16,24,40,.12);max-height:320px;overflow:auto}
-.ac div{padding:7px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
-.ac div.on,.ac div:hover{background:#eef3ff}
-.ac div small{color:var(--mut);white-space:nowrap}
-.ac div.new{border-top:1px solid #eaecf0;color:var(--acc);font-weight:600}
-#lopts label{font-weight:400;display:flex;gap:6px;align-items:center}
-#lopts input{width:auto}
-#preview{width:311px;height:144px;border:1px solid var(--line);border-radius:6px;margin-top:6px;background:#fff;overflow:hidden}
+.ac{
+  display:none;position:absolute;z-index:10;left:0;right:0;top:100%;margin-top:4px;
+  background:#fff;border:1px solid var(--line-2);border-radius:11px;
+  box-shadow:0 14px 32px -10px rgba(15,23,42,.22);max-height:320px;overflow:auto;padding:4px;
+}
+.ac div{padding:8px 10px;border-radius:7px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;transition:background .1s}
+.ac div.on,.ac div:hover{background:#eff6ff}
+.ac div small{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ac div.new{border-top:1px solid #edf2f7;margin-top:3px;padding-top:9px;color:var(--acc);font-weight:650}
+
+/* Label studio card */
+.label-grid{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:start}
+#lopts{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0 12px}
+#lopts label{
+  font-weight:500;display:inline-flex;gap:6px;align-items:center;
+  background:#f8fafc;border:1px solid #e2e8f0;padding:5px 10px;border-radius:8px;font-size:13.5px;
+}
+#lopts input[type=checkbox]{width:15px;height:15px;accent-color:var(--acc);margin:0;cursor:pointer}
+#lopts input[type=number]{width:auto;padding:3px 6px;border-radius:6px;font-size:13.5px}
+.wifi-box{
+  background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-top:4px;
+}
+.preview-wrap{display:flex;flex-direction:column;align-items:center}
+.preview-mat{
+  padding:14px;border-radius:12px;margin-top:6px;
+  background:radial-gradient(#cbd5e1 1px,transparent 1px) 0 0/10px 10px,#e2e8f0;
+  border:1px solid #cbd5e1;
+}
+#preview{
+  width:311px;height:144px;border:1px solid #94a3b8;border-radius:6px;
+  background:#fff;overflow:hidden;box-shadow:0 8px 18px -8px rgba(15,23,42,.35);
+}
 .lab{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;height:100%;padding:4% 4%;overflow:hidden;font-family:Arial,sans-serif;color:#000}
 .lab>*{width:100%}
 .lab .lc{font-weight:700;line-height:1}
 .lab .ls,.lab .lx{line-height:1.1;overflow:hidden}
 .lab svg{display:block;width:100%;flex:1;min-height:0}
 .lab .li{line-height:1;text-align:center}
+
+/* History table */
+#listCount:not(:empty){
+  display:inline-block;margin-left:8px;padding:3px 10px;border-radius:999px;
+  background:#eff6ff;color:var(--acc-d);border:1px solid #bfdbfe;font-weight:650;font-size:12.5px;
+}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+thead th{
+  background:#f8fafc;color:var(--mut);font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:9px 8px;text-align:left;white-space:nowrap;
+}
+thead th:first-child{border-radius:8px 0 0 8px;border-left:1px solid var(--line)}
+thead th:last-child{border-radius:0 8px 8px 0;border-right:1px solid var(--line)}
+tbody td{border-bottom:1px solid #edf2f7;padding:8px;text-align:left;white-space:nowrap;transition:background .12s}
+tbody tr:hover td{background:#f8fafc}
+td.sku{white-space:normal}
+#list td:first-child b,#list td:nth-child(3),#list td:nth-child(4){font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+#list tr.nc td{background:#fef9c3}
+#list tr.nc:hover td{background:#fef08a}
+#list tr.nc td:first-child{box-shadow:inset 4px 0 0 #f59e0b}
+#list button{padding:5px 10px;font-size:12.5px;border-radius:7px;box-shadow:none}
+#list button.cp{background:#eff6ff;border-color:#bfdbfe;color:var(--acc-d)}
+#list button.cp:hover{background:#dbeafe;border-color:#60a5fa}
+#list button.mod{background:#f8fafc;border-color:#cbd5e1;color:var(--ink-2)}
+#list button.mod:hover{background:#e2e8f0}
+#list button.del{background:#fff;border-color:#fecaca;color:var(--bad)}
+#list button.del:hover{background:#fef2f2;border-color:#f87171}
+
+#label{display:none}
+
+@media (max-width:780px){
+  .row{grid-template-columns:1fr;gap:4px}
+  .label-grid{grid-template-columns:1fr}
+  .brand-pill{margin-right:0}
+}
+
 @media print{
   /* DYMO LW Durable 25 × 54 mm (1976411): the driver's paper is upright, 25 wide and 54 long.
      The page is that paper, and the label (54 × 25, read across) is turned a quarter inside it. */
   @page{size:25mm 54mm;margin:0}
-  html,body{background:#fff;margin:0}
+  html,body{background:#fff!important;margin:0}
   main{display:none}
   /* only the labels are printed (not the FR / 中文 button or anything else fixed on the page) */
   body>*:not(#label){display:none!important}
@@ -73,26 +345,41 @@ html[lang=zh-CN] .frOnly{display:none!important}
 }
 </style></head><body>
 <main>
-<h1>Enregistrement colis retour</h1>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-ic" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+    </div>
+    <h1>Enregistrement colis retour</h1>
+  </div>
+  <span class="brand-pill noi18n">DJTECH · SAV</span>
+</header>
 
 <div class="card">
-  <div id="drop"><b>Glisse ici l'Excel à jour de l'entreprise</b><br><span class="mut">(ou clique pour le choisir) — le logiciel trouve tout seul la feuille des retours et ses colonnes</span></div>
+  <div id="drop">
+    <div class="drop-ic" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    </div>
+    <b>Glisse ici l'Excel à jour de l'entreprise</b><br><span class="mut">(ou clique pour le choisir) — le logiciel trouve tout seul la feuille des retours et ses colonnes</span>
+  </div>
   <input type="file" id="file" accept=".xlsx" hidden>
-  <div id="xinfo" class="mut" style="margin-top:8px"></div>
+  <div id="xinfo" class="mut" style="margin-top:10px"></div>
 </div>
 
 <div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+  <div class="hero-bar">
     <div style="display:flex;align-items:center;gap:14px"><span id="coBadge" title="Entreprise de l'Excel ouvert : colle la ligne dans SON WPS" style="display:none;font:800 26px/1 system-ui,sans-serif;color:#fff;padding:10px 14px;border-radius:10px"></span><div><div class="mut">Code du colis</div><div id="code" class="code none">Clique « Nouveau »</div></div></div>
     <button id="bNew" class="pri" disabled title="Raccourci : F2">Nouveau</button>
   </div>
+
+  <div class="sec-div"><span class="sdot"></span><span>Colis &amp; appareil</span></div>
   <div class="row"><label for="fTrk">N° de suivi</label><input id="fTrk" autocomplete="off" disabled></div>
   <div class="row"><label for="fTrk2">2e n° DHL <span class="mut">(si besoin)</span></label><input id="fTrk2" autocomplete="off" disabled></div>
   <div class="row"><label for="fSku">SKU</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><div id="ac" class="ac"></div><div id="skuTr" class="zht frOnly noi18n" style="display:none"></div></div></div>
   <div class="row"><label>Cas spécial</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" id="bEmpty" disabled title="Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)">Colis vide · 空包裹</button><div class="seg multi" data-f="dp"><button type="button" data-v="未拆封" title="未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)">Neuf, jamais ouvert</button><button type="button" data-v="发错型号" title="发错型号">Mauvais modèle</button><button type="button" data-v="发错颜色" title="发错颜色">Mauvaise couleur</button></div></div></div>
   <div class="row"><label for="fImei">IMEI / SN <span class="mut">(ou n° de suivi)</span></label><input id="fImei" autocomplete="off" disabled></div>
   <div class="row" id="devRow" style="display:none"><label>Appareil branché</label><div id="dev" class="mut"></div></div>
-  <div id="qrBox" style="display:none;margin:0 0 12px;padding:12px;border:1px solid #ddd;border-radius:10px;background:#fff">
+  <div id="qrBox" style="display:none">
     <div style="text-align:right;margin-bottom:6px"><button type="button" id="qrClose">Fermer</button></div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
       <div id="qrSvg" style="width:330px;max-width:100%"></div>
@@ -109,17 +396,21 @@ html[lang=zh-CN] .frOnly{display:none!important}
   </div>
   <div class="row" id="ordRow" style="display:none"><label for="fOrd">N° de commande</label><input id="fOrd" autocomplete="off" disabled placeholder="Rempli tout seul quand il est retrouvé"></div>
   <div class="row" id="suggRow" style="display:none"><label></label><div id="sugg" class="seg"></div></div>
+
+  <div class="sec-div diag"><span class="sdot"></span><span>État &amp; défauts</span></div>
   <div class="row"><label>Allumage</label><div class="seg" data-f="pw"><button type="button" data-v="不开机">Ne s'allume pas</button></div></div>
   <div class="row"><label>Charge</label><div class="seg multi" data-f="dp"><button type="button" data-v="不充电">Ne charge pas</button></div></div>
   <div class="row"><label>Redémarrage</label><div class="seg multi" data-f="dp"><button type="button" data-v="自动重启">Redémarre tout seul</button></div></div>
   <div class="row"><label>Boutons</label><div class="seg multi" data-f="dp"><button type="button" data-v="开关键不工作" title="开关键不工作">Bouton power HS</button></div></div>
   <div class="row"><label>Écran noir</label><div class="seg multi" data-f="dp"><button type="button" data-v="黑屏" title="黑屏 (téléphone à un seul écran)">Écran noir</button><button type="button" data-v="大屏不显示" title="大屏不显示 (Flip / Fold : grand écran intérieur)">Flip / Fold : principal</button><button type="button" data-v="小屏不显示" title="小屏不显示 (Flip / Fold : petit écran extérieur)">Flip / Fold : secondaire</button></div></div>
   <div class="row"><label>ID</label><div class="seg" data-f="idl"><button type="button" data-v="有id">ID</button><button type="button" data-v="有密码">Code</button></div></div>
-    <div class="row"><label>Apparence</label><div class="seg multi" data-f="dp"><button type="button" data-v="屏幕划痕">Écran rayé</button><button type="button" data-v="后玻璃划痕">Vitre arrière rayée</button><button type="button" data-v="屏幕碎">Écran fissuré</button><button type="button" data-v="屏幕坏">Bloc écran</button><button type="button" data-v="后玻璃碎">Vitre arrière fissurée</button><button type="button" data-v="壳花">Coque rayée</button></div></div>
+  <div class="row"><label>Apparence</label><div class="seg multi" data-f="dp"><button type="button" data-v="屏幕划痕">Écran rayé</button><button type="button" data-v="后玻璃划痕">Vitre arrière rayée</button><button type="button" data-v="屏幕碎">Écran fissuré</button><button type="button" data-v="屏幕坏">Bloc écran</button><button type="button" data-v="后玻璃碎">Vitre arrière fissurée</button><button type="button" data-v="壳花">Coque rayée</button></div></div>
   <div class="row"><label>Autres problèmes</label><div><select id="dpMore" class="noi18n" style="max-width:100%"><option value="">+ Autre problème… / 其他问题…</option><optgroup label="Écran"><option value="屏爆">Écran explosé · 屏爆</option><option value="屏幕不显示">Écran ne s’affiche pas · 屏幕不显示</option><option value="白屏">Écran blanc · 白屏</option><option value="屏幕亮线">Lignes sur l’écran · 屏幕亮线</option><option value="屏幕色块">Taches de couleur · 屏幕色块</option><option value="花屏">Écran brouillé · 花屏</option><option value="屏闪">Écran qui clignote · 屏闪</option><option value="屏幕色彩异常">Couleurs anormales · 屏幕色彩异常</option><option value="屏幕无触摸">Tactile ne marche pas · 屏幕无触摸</option><option value="屏幕触摸问题">Tactile par endroits · 屏幕触摸问题</option><option value="屏幕误触">Tactile tout seul · 屏幕误触</option><option value="屏幕脱胶">Écran décollé · 屏幕脱胶</option><option value="屏幕凹凸不平">Écran pas plat / bombé · 屏幕凹凸不平</option><option value="屏幕凸出">Écran qui ressort · 屏幕凸出</option><option value="前后玻璃碎">Avant et arrière fissurés · 前后玻璃碎</option><option value="更换过屏幕">Écran déjà changé · 更换过屏幕</option><option value="屏幕弹窗">Message « écran inconnu » · 屏幕弹窗</option></optgroup><optgroup label="Démarrage / blocage"><option value="只显示图标">Bloqué sur le logo · 只显示图标</option><option value="白苹果">Bloqué sur la pomme · 白苹果</option><option value="反复重启">Redémarre en boucle · 反复重启</option><option value="刷机界面">Écran de restauration / flash · 刷机界面</option><option value="需登陆之前的账户">Demande l’ancien compte (iCloud / Google) · 需登陆之前的账户</option><option value="网络锁">Bloqué opérateur (simlock) · 网络锁</option><option value="区域锁">Bloqué région · 区域锁</option><option value="不显示imei">IMEI non affiché · 不显示imei</option><option value="电池弹窗">Message batterie · 电池弹窗</option><option value="相机弹窗">Message caméra · 相机弹窗</option><option value="faceid弹窗">Message Face ID · faceid弹窗</option><option value="温度弹窗">Message température · 温度弹窗</option><option value="发热">Chauffe · 发热</option></optgroup><optgroup label="Flip / Fold"><option value="大屏屏爆">Grand écran explosé · 大屏屏爆</option><option value="大屏无触摸">Grand écran : tactile HS · 大屏无触摸</option><option value="大屏亮线">Grand écran : lignes · 大屏亮线</option><option value="大屏色块">Grand écran : taches · 大屏色块</option><option value="大屏花屏">Grand écran brouillé · 大屏花屏</option><option value="大屏划痕">Grand écran rayé · 大屏划痕</option><option value="小屏划痕">Petit écran rayé · 小屏划痕</option><option value="小屏碎">Petit écran fissuré · 小屏碎</option><option value="内屏碎">Écran intérieur fissuré · 内屏碎</option><option value="折叠处气泡">Bulle au pli · 折叠处气泡</option><option value="大屏边框破损">Bordure grand écran cassée · 大屏边框破损</option><option value="折叠异常">Charnière anormale · 折叠异常</option></optgroup><optgroup label="Dos / châssis"><option value="后玻璃脱胶">Vitre arrière décollée · 后玻璃脱胶</option><option value="后玻璃脱落">Vitre arrière tombée · 后玻璃脱落</option><option value="后相玻璃碎">Vitre caméra arrière cassée · 后相玻璃碎</option><option value="后相钢圈脱落">Contour caméra décollé · 后相钢圈脱落</option><option value="钢圈花">Contour caméra rayé · 钢圈花</option><option value="严重壳花">Coque très rayée · 严重壳花</option><option value="摔痕">Traces de chute · 摔痕</option><option value="机身弯">Châssis tordu · 机身弯</option><option value="电池鼓包">Batterie gonflée · 电池鼓包</option><option value="摇晃有响动">Bruit quand on secoue · 摇晃有响动</option><option value="手机异常轻">Anormalement léger · 手机异常轻</option><option value="无卡槽">Pas de tiroir SIM · 无卡槽</option><option value="卡槽变形">Tiroir SIM tordu · 卡槽变形</option><option value="卡槽颜色不一致">Tiroir SIM d’une autre couleur · 卡槽颜色不一致</option></optgroup><optgroup label="Charge / boutons"><option value="尾插不充电">Prise de charge HS · 尾插不充电</option><option value="尾插变形">Prise de charge tordue · 尾插变形</option><option value="尾插充电不稳定">Charge instable · 尾插充电不稳定</option><option value="充不进电">Charge mais batterie ne monte pas · 充不进电</option><option value="可充电黑屏">Charge mais écran noir · 可充电黑屏</option><option value="开关键无按压">Bouton power sans clic · 开关键无按压</option><option value="音量上键不工作">Volume + HS · 音量上键不工作</option><option value="音量下键不工作">Volume − HS · 音量下键不工作</option><option value="音量上键无按压">Volume + sans clic · 音量上键无按压</option><option value="静音键坏">Bouton silencieux HS · 静音键坏</option></optgroup><optgroup label="Fonctions"><option value="不读卡">Ne lit pas la SIM · 不读卡</option><option value="插卡无服务">SIM : pas de réseau · 插卡无服务</option><option value="faceid不可用">Face ID HS · faceid不可用</option><option value="前相打不开">Caméra avant ne s’ouvre pas · 前相打不开</option><option value="后相打不开">Caméra arrière ne s’ouvre pas · 后相打不开</option><option value="前相进灰">Poussière caméra avant · 前相进灰</option><option value="后摄有灰">Poussière caméra arrière · 后摄有灰</option><option value="电筒打不开">Lampe HS · 电筒打不开</option><option value="震动异常">Vibreur anormal · 震动异常</option><option value="听筒没声音">Écouteur muet · 听筒没声音</option><option value="wifi打不开">Wi-Fi ne s’allume pas · wifi打不开</option><option value="无法还原">Impossible à réinitialiser · 无法还原</option></optgroup><optgroup label="Colis"><option value="未拆封">Neuf, pas ouvert (scellé) · 未拆封</option><option value="配件齐全">Accessoires complets · 配件齐全</option><option value="无数据线">Sans câble · 无数据线</option></optgroup><option value="__free">Autre (je l’écris moi-même)… / 自己写…</option></select><div id="dpChips" class="chips"></div></div></div>
-    <div class="row"><label for="fCar">Transporteur</label>
-    <select id="fCar" disabled></select></div>
+
+  <div class="sec-div log"><span class="sdot"></span><span>Réception</span></div>
+  <div class="row"><label for="fCar">Transporteur</label><select id="fCar" disabled></select></div>
   <div class="row"><label for="fDate">Date de réception</label><input id="fDate" type="date" disabled></div>
+
   <div class="btns">
     <button id="bPrint" class="pri" disabled title="Raccourci : Ctrl+Entrée">Imprimer l'étiquette</button>
     <button id="bValid" disabled style="display:none">Valider et copier la ligne</button>
@@ -132,23 +423,32 @@ html[lang=zh-CN] .frOnly{display:none!important}
 </div>
 
 <div class="card">
-  <b>Étiquette</b> <span class="mut">— coche ce qui doit être imprimé (retenu sur ce PC)</span>
-  <div id="lopts" style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0"></div>
-  <div class="mut" style="margin:6px 0 10px">Wi-Fi mis sur les iPhone par « Passer la configuration » <span id="wAuto">(vide = le Wi-Fi de ce PC)</span> :
-    <input id="wSsid" placeholder="Nom du Wi-Fi" autocomplete="off" style="width:180px;padding:6px 8px;margin:4px 6px 0 0">
-    <input id="wPwd" type="password" placeholder="Mot de passe" autocomplete="new-password" style="width:180px;padding:6px 8px;margin-top:4px">
-    <button type="button" id="bQr" style="margin-top:4px">QR de configuration Samsung / Android</button></div>
-  <div class="mut">Aperçu :</div>
-  <div id="preview"></div>
+  <div class="card-hd">
+    <div class="card-title"><span class="dot"></span><span>Étiquette</span> <span class="mut" style="font-weight:400">— coche ce qui doit être imprimé (retenu sur ce PC)</span></div>
+  </div>
+  <div class="label-grid">
+    <div>
+      <div id="lopts"></div>
+      <div class="wifi-box mut">Wi-Fi mis sur les iPhone par « Passer la configuration » <span id="wAuto">(vide = le Wi-Fi de ce PC)</span> :<br>
+        <input id="wSsid" placeholder="Nom du Wi-Fi" autocomplete="off" style="width:180px;padding:6px 9px;margin:6px 6px 0 0">
+        <input id="wPwd" type="password" placeholder="Mot de passe" autocomplete="new-password" style="width:180px;padding:6px 9px;margin:6px 6px 0 0">
+        <button type="button" id="bQr" style="margin-top:6px;padding:7px 12px;font-size:13.5px">QR de configuration Samsung / Android</button>
+      </div>
+    </div>
+    <div class="preview-wrap">
+      <div class="mut">Aperçu :</div>
+      <div class="preview-mat"><div id="preview"></div></div>
+    </div>
+  </div>
 </div>
 
 <div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-    <div><b>Enregistrés depuis le dernier Excel glissé</b> <span id="listCount" class="mut"></span></div>
+  <div class="card-hd">
+    <div class="card-title"><span class="dot" style="background:var(--ok)"></span><span>Enregistrés depuis le dernier Excel glissé</span> <span id="listCount" class="mut"></span></div>
     <button id="bCopyAll" disabled>Copier toutes les lignes</button>
   </div>
   <div style="overflow-x:auto;margin-top:8px"><table><thead><tr><th>Code colis</th><th>SKU</th><th>IMEI</th><th>Suivi</th><th>Imprimé</th><th>Copié</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
-  <div class="mut" style="margin-top:8px">Les codes imprimés ici sont retenus sur ce PC : « Nouveau » ne les redonne jamais, même si l'Excel n'est pas encore à jour.</div>
+  <div class="mut" style="margin-top:10px">Les codes imprimés ici sont retenus sur ce PC : « Nouveau » ne les redonne jamais, même si l'Excel n'est pas encore à jour.</div>
 </div>
 </main>
 <div id="label"></div>
@@ -182,14 +482,15 @@ function mergeAll(S) {
     const del = { ...(s.del || {}) }; for (const [c, t] of Object.entries(a.del || {})) if (!del[c] || t > del[c]) del[c] = t; a.del = del;
     const inX = c => ST.x && ST.x.prefix === p && ST.x.codes && ST.x.codes.has(norm(c));
     const list = a.list || [], have = new Map(list.map(e => [e.code, e]));
-    for (const e of s.list || []) { const l = have.get(e.code); if (!l) { list.push(e); have.set(e.code, e); } else if (e.copied && !l.copied && e.at === l.at) l.copied = true; }
+    for (const e of s.list || []) { const l = have.get(e.code); if (!l) { list.push(e); have.set(e.code, e); } else { const lu = l.upd || l.at || '', eu = e.upd || e.at || ''; if (eu > lu) Object.assign(l, e); else if (e.copied && !l.copied && e.at === l.at) l.copied = true; } }
     a.list = list.filter(e => !inX(e.code) && !(del[e.code] && del[e.code] > (e.at || '')));
     const at = { ...(s.usedAt || {}) }; for (const [c, t] of Object.entries(a.usedAt || {})) if (!at[c] || t > at[c]) at[c] = t; a.usedAt = at;
     const live = new Set(a.list.map(e => e.code));
     /* a code deleted then given again (newer than the deletion) stays taken */
     a.used = [...new Set([...(a.used || []), ...(s.used || [])])].filter(c => !inX(c) && (!del[c] || live.has(c) || (at[c] && at[c] > del[c])));
     a.list.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
-    if (!a.cols && s.cols) a.cols = s.cols;
+    const aCt = a.colsAt || '', sCt = s.colsAt || '';
+    if (sCt > aCt || (!aCt && !sCt && !a.cols && s.cols)) { a.cols = s.cols ?? null; a.colsAt = sCt; }
   }
 }
 const syncAll = () => mergeAll(loadAll());
@@ -346,9 +647,9 @@ function colEditor() {
   $('#colSave').onclick = () => {
     const m = {}; $('#colFix').querySelectorAll('select').forEach(s => { if (s.value !== '') m[s.dataset.f] = +s.value; });
     if (m.code == null || m.trk == null) return msg('Il faut au moins la colonne du code et celle du n° de suivi.', 'err');
-    (ALL[x.prefix] || (ALL[x.prefix] = { used: [], list: [] })).cols = { sheet: x.name, map: m }; saveAll(); reopen();
+    const rec = ALL[x.prefix] || (ALL[x.prefix] = { used: [], list: [] }); rec.cols = { sheet: x.name, map: m }; rec.colsAt = new Date().toISOString(); saveAll(); reopen();
   };
-  $('#colAuto').onclick = () => { if (ALL[x.prefix]) delete ALL[x.prefix].cols; saveAll(); reopen(); };
+  $('#colAuto').onclick = () => { const rec = ALL[x.prefix] || (ALL[x.prefix] = { used: [], list: [] }); rec.cols = null; rec.colsAt = new Date().toISOString(); saveAll(); reopen(); };
 }
 let LASTFILE = null; const reopen = () => LASTFILE && openFile(LASTFILE);
 
@@ -378,7 +679,7 @@ async function openFile(f) {
     x.imei = new Map(); x.trk = new Map();
     for (const r of x.rows) {
       if (mp.imei != null && r[mp.imei]) { const k = norm(r[mp.imei]); if (!x.imei.has(k)) x.imei.set(k, []); x.imei.get(k).push(r); }
-      if (r[mp.trk]) x.trk.set(norm(r[mp.trk]), r);
+      if (r[mp.trk] && String(r[mp.code] || '').trim()) x.trk.set(norm(r[mp.trk]), r);
     }
     /* what the tracking numbers of this Excel look like (XX999999999JB, 10-digit DHL waybill, JJD…): to catch a wrong barcode */
     x.trkShape = new Map(); x.trkN = 0; x.dhlWay = 0; x.dhlPiece = 0;
@@ -412,6 +713,7 @@ async function openFile(f) {
     const npre = [...x.pre.values()].reduce((n, a) => n + a.length, 0);
     if (npre) $('#xinfo').innerHTML += `<br><span class="mut">${npre} colis annoncés dans l'Excel sans code (ligne déjà préparée avec le n° de suivi) : en scannant leur n° de suivi, le logiciel remplit leur ligne.</span>`;
     $('#ordRow').style.display = 'none';   /* order number: not needed (asked on 21/12) */
+    $('#drop').classList.add('loaded');
     $('#bNew').disabled = false; renderList(); setState('idle');
     $('#fixCols').onclick = ev => { ev.preventDefault(); colEditor(); };
   } catch (e) { $('#xinfo').textContent = ''; msg('Impossible de lire ce fichier : ' + e.message, 'err'); }
@@ -649,7 +951,11 @@ function trkCommit(id, viaEnter) {
   carFromTrk();
   const m = $('#fTrk').value.trim() && (id === '#fTrk' || (g && g.moved)) ? lookTrk() : undefined;
   if (g) {
-    ST.trkDone = ''; checkInfo(m); setState('edit'); msg(g.m, g.kind); beep(g.kind === 'err' ? 'err' : 'ok');
+    ST.trkDone = g.moved ? id + '|' + norm(el.value) : '';
+    const w = checkInfo(m); setState('edit');
+    const extra = g.moved ? w.warn.concat(w.info) : [];
+    msg([g.m, ...extra].join('\n'), g.kind === 'err' ? 'err' : w.warn.length ? 'warn' : g.kind);
+    beep(g.kind === 'err' || w.warn.length ? 'err' : 'ok');
     if (g.moved) focusNext(); else $('#fTrk').focus({ preventScroll: true });
     return;
   }
@@ -921,7 +1227,7 @@ $('#bNew').onclick = () => {
   ST.mod = null;
   ST.cur = { code };
   $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); $('#fDate').value = today();
-  msg(''); setState('edit'); $('#fTrk').focus();
+  msg(''); setState('edit'); const ce = $('#code'); ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); $('#fTrk').focus();
   if (DEV.last) devApply(DEV.last);   /* a device already plugged in: read now, not at the next tick */
 };
 /* an IMEI already seen is normal (some phones come back many times): shown as information only.
@@ -932,9 +1238,10 @@ function checkInfo(note) {
   const luhn = d => { let s = 0; for (let i = 0; i < d.length; i++) { let n = +d[d.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; } return s % 10 === 0; };
   /* only something that looks like an IMEI (14 to 16 digits) is checked: a serial number or a tracking number put in its place is fine */
   if (/^\d{14,16}$/.test(im) && (im.length !== 15 || !luhn(im))) out.warn.push(`IMEI à vérifier : ${im.length === 15 ? 'le dernier chiffre ne correspond pas' : im.length + ' chiffres au lieu de 15'}. Faute de frappe ou mauvais code scanné ?`);
-  if (tr && tr.length >= 6 && !x.pre.has(tr) && !x.trk.has(tr) && (x.trkShape.get(trkShape(tr)) || 0) < Math.max(3, x.trkN * 0.002))
+  const isPre = !!(ST.pre || (ST.pr && ST.pr.e && ST.pr.e.rowNum) || (ST.mod && ST.mod.rowNum));
+  if (tr && tr.length >= 6 && !isPre && !x.pre.has(tr) && !x.trk.has(tr) && (x.trkShape.get(trkShape(tr)) || 0) < Math.max(3, x.trkN * 0.002))
     out.warn.push('N° de suivi « ' + tr + ' » : format jamais vu dans cet Excel. Vérifie que c’est le bon code-barres (et qu’il ne manque pas un chiffre).');
-  if (tr && !x.pre.has(tr)) { const r = x.trk.get(tr); const l = DB.list.find(e => norm(e.trk) === tr && e.code !== (ST.cur || {}).code); if (r || l) out.warn.push('Ce n° de suivi est déjà enregistré : ' + (r ? r[mp.code] : l.code) + '. Même colis deux fois ?'); }
+  if (tr && !isPre && !x.pre.has(tr)) { const r = x.trk.get(tr); const l = DB.list.find(e => norm(e.trk) === tr && e.code !== (ST.cur || {}).code); if (r || l) out.warn.push('Ce n° de suivi est déjà enregistré : ' + (r ? r[mp.code] : l.code) + '. Même colis deux fois ?'); }
   msg(out.warn.concat(out.info).join('\n'), out.warn.length ? 'warn' : out.info.length ? 'ok' : '');
   /* double bip once when a new problem appears (not while an IMEI is still being typed) */
   const sig = out.warn.filter(w => /déjà enregistré|dernier chiffre/.test(w)).join('|'); if (sig && sig !== ST.lastWarn) beep('bad'); ST.lastWarn = sig;
@@ -1033,8 +1340,9 @@ $('#bPrint').onclick = async () => {
   }
   /* printed = kept in the history right away (line not copied yet); « Valider » completes this same entry and copies it */
   let e;
-  if (again && ST.pr.e) { e = Object.assign(ST.pr.e, curEntry()); }
-  else { e = { ...curEntry(), printed: true, at: new Date().toISOString() }; attachPre(e); DB.list.push(e); }
+  const now = new Date().toISOString();
+  if (again && ST.pr.e) { e = Object.assign(ST.pr.e, curEntry(), { upd: now }); }
+  else { e = { ...curEntry(), printed: true, at: now, upd: now }; attachPre(e); DB.list.push(e); }
   ST.pr = { code, sig: labelSig(e), e }; saveAll(); renderList();
   printLabel(e); setState('edit');
   msg('Étiquette ' + code + ' imprimée et gardée dans l’historique. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne ».', 'ok');
@@ -1050,15 +1358,16 @@ $('#bValid').onclick = async () => {
   const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nValider quand même ?')) return;
   if (!lab) useCode(code);
   /* the printed line was deleted meanwhile (other tab): it comes back, newer than the deletion */
-  if (lab && ST.pr.e && !DB.list.includes(ST.pr.e)) { ST.pr.e.at = new Date().toISOString(); DB.list.push(ST.pr.e); useCode(code); }
-  const e = lab && ST.pr.e ? Object.assign(ST.pr.e, curEntry(), { printed: true }) : { ...curEntry(), printed: true, at: new Date().toISOString(), noLabel: true };
+  const now = new Date().toISOString();
+  if (lab && ST.pr.e && !DB.list.includes(ST.pr.e)) { ST.pr.e.at = now; ST.pr.e.upd = now; DB.list.push(ST.pr.e); useCode(code); }
+  const e = lab && ST.pr.e ? Object.assign(ST.pr.e, curEntry(), { printed: true, upd: now }) : { ...curEntry(), printed: true, at: now, upd: now, noLabel: true };
   /* the label was printed with other information (SKU, IMEI…): offered to print it again before validating */
   const changed = lab && labelSig(e) !== ST.pr.sig, again = changed && confirm('Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de ' + code + '.\n\nRéimprimer l’étiquette corrigée ?');
   if (!(lab && ST.pr.e)) { attachPre(e); DB.list.push(e); }
   ST.pr = null; saveAll();
   ST.cur = e; ST.last = e;
   /* the line is copied first, while the click still counts (after a print window the browser may refuse the clipboard) */
-  const copied = await copyText(lineOf(e)); if (copied) e.copied = true; saveAll();
+  const copied = await copyText(lineOf(e)); if (copied) { e.copied = true; e.upd = new Date().toISOString(); } saveAll();
   colLearn(e);
   if (again) printLabel(e);
   setState(copied ? 'copied' : 'printed'); renderList(); setTimeout(() => $('#bNew').focus({ preventScroll: true }), 300);
@@ -1095,13 +1404,13 @@ async function copyText(t) {
 }
 $('#bCopy').onclick = async () => {
   const e = ST.cur; if (!e || !e.printed) return;
-  if (await copyText(lineOf(e))) { e.copied = true; saveAll(); setState('copied'); renderList(); msg('Ligne ' + e.code + ' copiée : ' + pasteWhere(e), 'ok'); }
+  if (await copyText(lineOf(e))) { e.copied = true; e.upd = new Date().toISOString(); saveAll(); setState('copied'); renderList(); msg('Ligne ' + e.code + ' copiée : ' + pasteWhere(e), 'ok'); }
   else msg('La copie n’a pas marché. Réessaie.', 'err');
 };
 $('#bCopyAll').onclick = async () => {
   const nl = DB.list.filter(e => !e.rowNum), pr = DB.list.filter(e => e.rowNum);
   if (!nl.length) return msg('Toutes ces lignes vont sur des lignes déjà préparées : copie-les une par une (bouton Copier de la ligne).', 'warn');
-  if (await copyText(nl.map(lineOf).join('\n'))) { nl.forEach(e => e.copied = true); saveAll(); renderList(); msg(nl.length + ' nouvelles lignes copiées. Colle-les en colonne A de la première ligne vide du WPS.' + (pr.length ? `\n${pr.length} colis vont sur des lignes déjà préparées (${pr.map(e => 'ligne ' + e.rowNum).join(', ')}) : copie-les un par un avec leur bouton Copier.` : ''), 'ok'); }
+  if (await copyText(nl.map(lineOf).join('\n'))) { const t = new Date().toISOString(); nl.forEach(e => { e.copied = true; e.upd = t; }); saveAll(); renderList(); msg(nl.length + ' nouvelles lignes copiées. Colle-les en colonne A de la première ligne vide du WPS.' + (pr.length ? `\n${pr.length} colis vont sur des lignes déjà préparées (${pr.map(e => 'ligne ' + e.rowNum).join(', ')}) : copie-les un par un avec leur bouton Copier.` : ''), 'ok'); }
 };
 /* « Modifier » : reprendre un colis déjà imprimé (défaut oublié, ID…) et recopier sa ligne, sans nouveau code ni nouvelles étiquettes */
 function startMod(code) {
@@ -1109,7 +1418,7 @@ function startMod(code) {
   if (ST.state === 'edit' && !ST.mod && filled() && !confirm('Le code ' + ST.cur.code + (ST.pr && ST.pr.code === ST.cur.code ? ' est imprimé mais pas validé' : ' n’a pas été imprimé') + '. L’abandonner pour modifier ' + code + ' ?')) return;
   ST.pr = null;
   if (ST.cur && ST.cur.code && !ST.mod && !DB.list.some(e => e.code === ST.cur.code)) devFree(ST.cur.code);
-  ST.mod = ent; ST.cur = ent; ST.pre = null; ST.extra = { shop: ent.shop }; ST.note = '';
+  ST.mod = ent; ST.cur = ent; ST.pre = null; ST.trkDone = ''; ST.extra = { shop: ent.shop }; ST.note = '';
   $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); $('#fDate').value = ent.date || today();
   SEG.idl = ent.idl || ''; SEG.pw = ent.pw || ''; SEG.dp = (ent.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
   setState('edit'); msg('Modification de ' + code + ' : change ce qu’il faut puis « Enregistrer la modification ». Pas de nouveau code ni de nouvelles étiquettes.', 'ok');
@@ -1118,8 +1427,8 @@ function startMod(code) {
 async function saveMod() {
   const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nEnregistrer quand même ?')) return;
   const e = ST.mod, old = { sku: e.sku, imei: e.imei };
-  Object.assign(e, { sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim() });
-  const copied = await copyText(lineOf(e)); e.copied = copied; saveAll();
+  Object.assign(e, { sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim(), upd: new Date().toISOString() });
+  const copied = await copyText(lineOf(e)); e.copied = copied; if (copied) e.upd = new Date().toISOString(); saveAll();
   ST.mod = null; ST.cur = e; ST.last = e; setState(copied ? 'copied' : 'printed'); renderList();
   msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + (e.rowNum ? ' (ligne ' + e.rowNum + ')' : '') + '.' : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
 }
@@ -1135,14 +1444,14 @@ function renderList() {
   const nc = DB.list.filter(e => !e.copied).length;
   $('#listCount').textContent = DB.list.length ? DB.list.length + ' enregistrés · ' + nc + ' non copiés' : '';
   /* newest first on screen (« Copier toutes les lignes » keeps the order of registration) */
-  $('#list').innerHTML = [...DB.list].reverse().map(e => `<tr${e.printed && !e.noLabel && !e.copied ? ' class="nc"' : ''}><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Copier</button> <button class="mod" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px">Modifier</button> <button class="del" data-code="${esc(e.code)}" style="padding:4px 10px;font-size:13px;color:var(--bad)">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
+  $('#list').innerHTML = [...DB.list].reverse().map(e => `<tr${!e.copied ? ' class="nc"' : ''}><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}">Copier</button> <button class="mod" data-code="${esc(e.code)}">Modifier</button> <button class="del" data-code="${esc(e.code)}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
   $('#bCopyAll').disabled = !DB.list.length;
 }
 /* a line registered by mistake: it leaves the list and its code is freed. If it was the last code, « Nouveau » gives it again;
    the labels printed with it must be thrown away, and if the line was already pasted in the WPS it must be deleted there too */
 $('#list').addEventListener('click', async e => {
   const c = e.target.closest('button.cp');
-  if (c) { const ent = DB.list.find(x => x.code === c.dataset.code); if (ent && await copyText(lineOf(ent))) { ent.copied = true; saveAll(); renderList(); msg('Ligne ' + ent.code + ' copiée : ' + pasteWhere(ent), 'ok'); } return; }
+  if (c) { const ent = DB.list.find(x => x.code === c.dataset.code); if (ent && await copyText(lineOf(ent))) { ent.copied = true; ent.upd = new Date().toISOString(); saveAll(); renderList(); msg('Ligne ' + ent.code + ' copiée : ' + pasteWhere(ent), 'ok'); } return; }
   const md = e.target.closest('button.mod'); if (md) { startMod(md.dataset.code); return; }
   const b = e.target.closest('button.del'); if (!b) return;
   const code = b.dataset.code, ent = DB.list.find(x => x.code === code); if (!ent) return;
@@ -2423,6 +2732,7 @@ return {QRCode:R("index"),L:R("QRErrorCorrectLevel")};})();
 /* ---------- Français / 中文 : bouton en haut à droite, retenu sur ce PC. Traduit l'écran sans toucher aux données ni à l'Excel. ---------- */
 (function () {
 const D = {
+  'Colis & appareil': '包裹与设备', 'État & défauts': '状态与问题', 'Réception': '签收信息',
   'Autres problèmes': '其他问题', 'Enlever': '去掉',
   'Flip / Fold : principal': 'Flip / Fold：大屏不显示', 'Flip / Fold : secondaire': 'Flip / Fold：小屏不显示',
   'Décaler →': '左右移动 →', 'Décaler ↓': '上下移动 ↓', 'Si l’impression est décalée : + vers la droite, − vers la gauche': '打印偏了：+ 往右，− 往左', '+ vers le bas, − vers le haut': '+ 往下，− 往上',
@@ -2590,7 +2900,7 @@ window.alert = m => nativeAlert(LANG === 'zh' ? tr(m) : m);
 window.prompt = (m, d) => nativePrompt(LANG === 'zh' ? tr(m) : m, d);
 const btn = document.createElement('button');
 btn.type = 'button'; btn.className = 'noi18n'; btn.title = 'Français / 中文';
-btn.style.cssText = 'position:fixed;top:10px;right:10px;z-index:50;padding:6px 12px;font-weight:700;border-radius:999px';
+btn.style.cssText = 'position:fixed;top:24px;right:24px;z-index:50;padding:7px 14px;font-weight:700;font-size:13.5px;border-radius:999px;background:rgba(255,255,255,.94);color:#0f172a;border:1px solid #cbd5e1;box-shadow:0 6px 18px -6px rgba(15,23,42,.3);backdrop-filter:blur(8px)';
 btn.onclick = () => setLang(LANG === 'zh' ? 'fr' : 'zh');
 document.body.appendChild(btn);
 mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title'] });
