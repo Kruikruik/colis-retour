@@ -170,8 +170,8 @@ $script:LastRead = Get-Date
 # ---------- 3uTools ouvert (même réduit près de l'horloge) : la lecture marche, mais « Passer la configuration » entre en
 # conflit avec sa session USB. Seulement détecté, JAMAIS fermé (un autre iPhone peut être en cours de flash).
 $script:ConflitAt = [datetime]::MinValue; $script:Conflit = ''
-function Get-Conflit {
-  if (((Get-Date) - $script:ConflitAt).TotalSeconds -lt 3) { return $script:Conflit }   # vérifié au plus toutes les 3 s
+function Get-Conflit([switch]$Force) {
+  if (-not $Force -and ((Get-Date) - $script:ConflitAt).TotalSeconds -lt 3) { return $script:Conflit }   # vérifié au plus toutes les 3 s
   $p = Get-Process -Name '3uTools*' -ErrorAction SilentlyContinue
   $script:Conflit = if ($p) { '3uTools' } else { '' }
   $script:ConflitAt = Get-Date
@@ -186,7 +186,7 @@ $GENERIC = 'USB|Composite|Modem|ADB|Interface|Serial|série|Port|Diag|RmNet|NDIS
 # AT+DEVCONINFO (modèle, n° de série, IMEI) puis AT+CGSN (IMEI). Rien n'est modifié sur le téléphone.
 $script:AndTry = @{}
 function Read-AT([string]$port) {
-  $buf = ''
+  $buf = ''; $sp = $null
   try {
     $sp = New-Object System.IO.Ports.SerialPort $port, 115200, ([System.IO.Ports.Parity]::None), 8, ([System.IO.Ports.StopBits]::One)
     $sp.ReadTimeout = 500; $sp.WriteTimeout = 1000; $sp.DtrEnable = $true; $sp.RtsEnable = $true
@@ -202,8 +202,13 @@ function Read-AT([string]$port) {
       if ($step -eq 0 -and $el -gt 4) { $sp.Write("AT+CGSN`r`n"); Start-Sleep -Milliseconds 200; $sp.Write("AT+DEVCONINFO`r`n"); $step = 1 }
       elseif ($step -eq 1 -and $el -gt 8) { $sp.Write("AT+DEVCONINFO`r`n"); $step = 2 }
     }
-    $sp.Close()
   } catch { $buf += " | erreur port $port : $_" }
+  finally {
+    if ($sp) {
+      try { if ($sp.IsOpen) { $sp.Close() } } catch {}
+      try { $sp.Dispose() } catch {}
+    }
+  }
   return $buf
 }
 # stockage d'un Android : la taille de son « Stockage interne », visible quand le téléphone est déverrouillé en « Transfert de fichiers »
@@ -311,6 +316,7 @@ function Poll {
 
 # active l'iPhone branché auprès d'Apple (il faut Internet sur ce PC). Apple refuse si l'iPhone est bloqué par un compte iCloud.
 function Activate-Device {
+  if (Get-Conflit -Force) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'L''activation a besoin de go-ios.' } }
@@ -383,13 +389,31 @@ function Wifi-Profile([string]$ssid, [string]$pwd) {
 
 # passer les écrans de démarrage (comme 3uTools) : l'iPhone doit être sur l'écran « Bonjour » ; il sera effacé après les tests
 function Prepare-Device {
-  if (Get-Conflit) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
+  if (Get-Conflit -Force) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'Il faut go-ios pour ça.' } }
   Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Configuration initiale de ' + $c.productType + ' ...') -ForegroundColor Cyan
   $raw = [ordered]@{}
-  if ($c.activation -ne 'Activated') { $raw.activate = Run $GoIos "activate --udid=$($c.udid)" 90000 }
+  if ($c.activation -ne 'Activated') {
+    $ra = Run $GoIos "activate --udid=$($c.udid)" 90000
+    $raw.activate = $ra; $script:Raw = $raw
+    $actTxt = ($ra.out + ' ' + $ra.err)
+    if ($ra.code -ne 0 -or $actTxt -match '(?i)"level":"(error|fatal)"|failed|error:') {
+      $rChk = Run $GoIos "info --udid=$($c.udid)" 15000
+      $actState = Find-Val (Parse-Json $rChk.out) 'ActivationState'
+      if ($actState -ne 'Activated') {
+        $script:Cur.state = 'lecture'
+        $am = ($actTxt.Trim() -replace '\s+', ' '); if ($am.Length -gt 300) { $am = $am.Substring(0, 300) }
+        Write-Host ('           Activation refusée : ' + $am) -ForegroundColor Red
+        $why = 'Impossible : l''appareil n''a pas pu être activé'
+        if ($actTxt -match '(?i)lock|iCloud|FMiP|Apple ID|owner') { $why = 'Activation refusée : appareil bloqué par un compte iCloud (Localiser)' }
+        elseif ($actTxt -match '(?i)network|internet|dial|timeout|connect') { $why = 'Activation impossible : pas de connexion à Apple depuis ce PC' }
+        elseif ($actTxt -match '(?i)sim') { $why = 'Activation refusée : l''appareil demande une carte SIM' }
+        return [ordered]@{ ok = $false; message = $why; detail = $am }
+      }
+    }
+  }
   $wifi = $null; try { if ($script:Body) { $wifi = $script:Body | ConvertFrom-Json } } catch {}
   if (-not $wifi -or -not $wifi.ssid) { $pw = Get-PcWifi; if ($pw -and $pw.pwd) { $wifi = [pscustomobject]$pw } }   # rien de réglé dans la page : le Wi-Fi du PC
   $sup = Ensure-Supervision
@@ -397,9 +421,11 @@ function Prepare-Device {
   if ($sup) { $a += " --certfile=`"$SupDer`" --orgname=DJTECH" }
   $r = Run $GoIos $a 120000
   $raw.prepare = $r; $script:Raw = $raw
+  $txt = ($r.out + ' ' + $r.err); $m = ($txt.Trim() -replace '\s+', ' '); if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+  $prepOk = ($r.code -eq 0 -and $txt -notmatch '(?i)"level":"(error|fatal)"|failed|error:')
   # Wi-Fi : profil installé sans toucher l'iPhone (il peut redémarrer après la configuration : on réessaie pendant 1 min)
   $wifiMsg = ''
-  if ($wifi -and $wifi.ssid -and $sup -and $r.code -eq 0) {
+  if ($wifi -and $wifi.ssid -and $sup -and $prepOk) {
     $pf = Join-Path $env:TEMP 'colis-retour-wifi.mobileconfig'
     [System.IO.File]::WriteAllText($pf, (Wifi-Profile ([string]$wifi.ssid) ([string]$wifi.pwd)), (New-Object System.Text.UTF8Encoding $false))
     for ($i = 0; $i -lt 6; $i++) {
@@ -410,10 +436,9 @@ function Prepare-Device {
     }
     Remove-Item -LiteralPath $pf -ErrorAction SilentlyContinue
     if (-not $wifiMsg) { $wifiMsg = ' Le Wi-Fi n''a pas pu être installé : connecte-le à la main.' }
-  } elseif ($wifi -and $wifi.ssid -and -not $sup) { $wifiMsg = ' Wi-Fi non installé (certificat de supervision impossible à créer).' }
-  $txt = ($r.out + ' ' + $r.err); $m = ($txt.Trim() -replace '\s+', ' '); if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+  } elseif ($wifi -and $wifi.ssid -and -not $sup -and $prepOk) { $wifiMsg = ' Wi-Fi non installé (certificat de supervision impossible à créer).' }
   $script:Cur.state = 'lecture'
-  if ($r.code -eq 0 -and $txt -notmatch '(?i)"level":"(error|fatal)"|failed|error:') {
+  if ($prepOk) {
     Write-Host '           Écrans de démarrage passés.' -ForegroundColor Green
     Write-Host ('          ' + $wifiMsg) -ForegroundColor Green
     return [ordered]@{ ok = $true; message = 'Configuration initiale faite : l''iPhone arrive sur l''écran d''accueil (il peut redémarrer).' + $wifiMsg }
@@ -547,7 +572,9 @@ function Serve-Mobile($client) {
     $n = $st.Read($buf, 0, $buf.Length); if ($n -gt 0) { $ms.Write($buf, 0, $n) }
     $req = [System.Text.Encoding]::ASCII.GetString($ms.ToArray()); $he = $req.IndexOf("`r`n`r`n"); $body = ''
     if ($he -ge 0 -and $req -match '(?i)Content-Length:\s*(\d+)') {
-      $len = [int]$Matches[1]; while ($ms.Length - ($he + 4) -lt $len) { $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $ms.Write($buf, 0, $n) }
+      $len = [int64]$Matches[1]
+      if ($len -gt 262144) { Send-Raw $client '413 Payload Too Large' 'application/json' '{"ok":false}'; return }
+      while ($ms.Length - ($he + 4) -lt $len) { $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $ms.Write($buf, 0, $n) }
       $all = $ms.ToArray(); if ($all.Length -gt $he + 4) { $body = [System.Text.Encoding]::UTF8.GetString($all, $he + 4, $all.Length - $he - 4) }
     }
     $parts = (($req -split "`r`n")[0]) -split ' '; $path = '/'; if ($parts.Count -gt 1) { $path = $parts[1] }
@@ -588,7 +615,7 @@ function To-Json($o) { return (ConvertTo-Json $o -Depth 6 -Compress) }
 function Send($client, [int]$code, [string]$body) {
   $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
   $status = '200 OK'; if ($code -eq 204) { $status = '204 No Content' }
-  $head = "HTTP/1.1 $status`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nAccess-Control-Allow-Origin: *`r`nAccess-Control-Allow-Methods: GET, OPTIONS`r`nAccess-Control-Allow-Headers: *`r`nAccess-Control-Allow-Private-Network: true`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  $head = "HTTP/1.1 $status`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nAccess-Control-Allow-Origin: *`r`nAccess-Control-Allow-Methods: GET, POST, OPTIONS`r`nAccess-Control-Allow-Headers: *`r`nAccess-Control-Allow-Private-Network: true`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
   $hb = [System.Text.Encoding]::ASCII.GetBytes($head)
   $s = $client.GetStream(); $s.Write($hb, 0, $hb.Length); if ($bytes.Length) { $s.Write($bytes, 0, $bytes.Length) }; $s.Flush()
 }
@@ -603,7 +630,8 @@ function Serve($client) {
     $script:Body = ''
     $he = $req.IndexOf("`r`n`r`n")
     if ($he -ge 0 -and $req -match '(?i)Content-Length:\s*(\d+)') {
-      $len = [int]$Matches[1]
+      $len = [int64]$Matches[1]
+      if ($len -gt 65536) { Send $client 200 '{"ok":false,"message":"requete trop grande"}'; return }
       while ($ms.Length - ($he + 4) -lt $len) { $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $ms.Write($buf, 0, $n) }
       $all = $ms.ToArray(); if ($all.Length -gt $he + 4) { $script:Body = [System.Text.Encoding]::UTF8.GetString($all, $he + 4, $all.Length - $he - 4) }
     }
