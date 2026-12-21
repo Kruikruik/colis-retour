@@ -198,7 +198,7 @@ const FIELDS = [
   ['trk2', [/DHL.*单号/i, /单号\s*2|第二.*单号/]],
   ['idl', [/是否有\s*id/i, /id\s*锁|id\s*开机|^id$/i, /id\s*账户|锁屏密码/i]],
   ['pw', [/是否开机/, /开机/]],
-  ['dp', [/检测出的问题/, /检测.*问题|外观/]]
+  ['dp', [/检测出的问题/, /检测.*问题|外观/, /^检测结果$/]]
 ];
 const FIELD_FR = { code: 'code', sku: 'SKU', imei: 'IMEI', car: 'transporteur', trk: 'n° de suivi', date: 'date', ws: 'statut', qty: 'quantité', ord: 'n° de commande', shop: 'boutique', trk2: '2e n° DHL', idl: 'ID', pw: 'allumage', dp: 'apparence' };
 function mapHeader(row) {
@@ -335,6 +335,9 @@ async function openFile(f) {
       if (mp.imei != null && r[mp.imei]) { const k = norm(r[mp.imei]); if (!x.imei.has(k)) x.imei.set(k, []); x.imei.get(k).push(r); }
       if (r[mp.trk]) x.trk.set(norm(r[mp.trk]), r);
     }
+    /* what the tracking numbers of this Excel look like (XX999999999JB, 10-digit DHL waybill, JJD…): to catch a wrong barcode */
+    x.trkShape = new Map(); x.trkN = 0; x.dhlWay = 0; x.dhlPiece = 0;
+    for (const r of x.rows) { const t = norm(r[mp.trk]); if (t.length < 6) continue; x.trkN++; const k = trkShape(t); x.trkShape.set(k, (x.trkShape.get(k) || 0) + 1); if (/^\d{10}$/.test(t)) x.dhlWay++; if (/^J{1,2}D\d{16,19}$/.test(t)) x.dhlPiece++; }
     ST.x = x; ST.last = null;
     x.auto = { ...mp }; const ov = (ALL[x.prefix] || {}).cols; if (ov && ov.sheet === x.name) Object.assign(mp, ov.map);
     DB = ALL[x.prefix] || (ALL[x.prefix] = { used: [], list: [] });
@@ -551,6 +554,39 @@ $('#fTrk').addEventListener('input', () => {
   const car = /^X[A-Z]\d{9}[A-Z]{2}$/.test(t) ? 'chronopost' : /^1Z/.test(t) ? 'ups' : /^(JD|JJD)/.test(t) || /^\d{10}$/.test(t) ? 'DHL' : /^\d[A-Z]\d{11}$|^[A-Z]{2}\d{9}FR$/.test(t) ? 'colissimo' : null;
   if (car) setCar(car);
 });
+/* ---------- guard on the tracking number: wrong DHL barcode (sorting code, reference, waybill / JJD in the wrong box) ---------- */
+const trkShape = t => t.replace(/[A-Z]/g, 'A').replace(/\d/g, '9');
+function trkGuard(id) {
+  const x = ST.x; if (!x || ST.state !== 'edit') return;
+  const el = $(id), raw = el.value.trim(), t = norm(raw); if (!t) return;
+  const t1 = $('#fTrk'), t2 = $('#fTrk2'), hasT2 = x.map.trk2 != null;
+  const isWay = /^\d{10}$/.test(t), isPiece = /^J{1,2}D\d{16,19}$/.test(t);
+  const wantPiece = x.dhlPiece > x.dhlWay, wantWay = x.dhlWay > x.dhlPiece;
+  const dhlHelp = wantWay ? 'le WAYBILL : 10 chiffres, le code-barres du haut marqué « WAYBILL »' : 'le code-barres du bas marqué « (J) JD01… »';
+  const back = (m, kind) => { el.dispatchEvent(new Event('input')); setTimeout(() => msg(m, kind), 60); beep(kind === 'err' ? 'err' : 'ok'); setTimeout(() => t1.focus({ preventScroll: true }), 30); };
+  /* sorting code (2LFR93240+…), DHL reference (28816-90224422-…), postcode: never a tracking number */
+  if (/\+/.test(t) || /^\(?2L/.test(t) || /^\d{4,6}-\d{6,10}-\d{6,12}$/.test(raw.replace(/\s+/g, '')) || /^FR\d{5}/.test(t)) {
+    el.value = ''; return back('Mauvais code-barres : « ' + raw + ' » est un code de tri / une référence, pas le n° de suivi. ' + (x.dhlWay + x.dhlPiece ? 'Pour DHL, scanne ' + dhlHelp + '.' : 'Rescanne le n° de suivi.'), 'err');
+  }
+  if (id === '#fTrk') {
+    if (isWay && wantPiece && hasT2) {
+      if (!t2.value.trim()) t2.value = t; el.value = ''; t2.dispatchEvent(new Event('input'));
+      return back('Ce n° (10 chiffres) est le WAYBILL : il est mis dans « 2e n° DHL ». Scanne maintenant le code-barres du bas « (J) JD01… » pour le n° de suivi.', 'warn');
+    }
+    if (isWay && wantPiece && !hasT2) {
+      el.value = ''; return back('Dans cet Excel, le n° de suivi DHL est ' + dhlHelp + '. Le WAYBILL (10 chiffres) n’est pas le bon : rescanne.', 'err');
+    }
+    if (isPiece && wantWay) {
+      if (hasT2 && !t2.value.trim()) { t2.value = t; t2.dispatchEvent(new Event('input')); }
+      el.value = ''; return back('Dans cet Excel, le n° de suivi DHL est ' + dhlHelp + '. Le code « JD… » n’est pas le bon : rescanne.', 'err');
+    }
+  } else if (isPiece && wantPiece) {
+    /* JJD scanned in « 2e n° DHL »: it is the main tracking number */
+    const old = t1.value.trim(); t1.value = t; el.value = /^\d{10}$/.test(norm(old)) ? norm(old) : ''; t1.dispatchEvent(new Event('input'));
+    return back('Le code « JD… » est le n° de suivi : il est mis dans « N° de suivi ».', 'warn');
+  }
+}
+['#fTrk', '#fTrk2'].forEach(id => $(id).addEventListener('change', () => trkGuard(id)));
 /* ---------- lookups: tracking → announced row / return label (order, SKU, IMEI); IMEI → SKUs of the orders sent ---------- */
 function showSugg(title, skus) {
   if (!skus.length) { $('#suggRow').style.display = 'none'; return; }
@@ -812,6 +848,8 @@ function checkInfo(note) {
   const luhn = d => { let s = 0; for (let i = 0; i < d.length; i++) { let n = +d[d.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; } return s % 10 === 0; };
   /* only something that looks like an IMEI (14 to 16 digits) is checked: a serial number or a tracking number put in its place is fine */
   if (/^\d{14,16}$/.test(im) && (im.length !== 15 || !luhn(im))) out.warn.push(`IMEI à vérifier : ${im.length === 15 ? 'le dernier chiffre ne correspond pas' : im.length + ' chiffres au lieu de 15'}. Faute de frappe ou mauvais code scanné ?`);
+  if (tr && tr.length >= 6 && !x.pre.has(tr) && !x.trk.has(tr) && (x.trkShape.get(trkShape(tr)) || 0) < Math.max(3, x.trkN * 0.002))
+    out.warn.push('N° de suivi « ' + tr + ' » : format jamais vu dans cet Excel. Vérifie que c’est le bon code-barres (et qu’il ne manque pas un chiffre).');
   if (tr && !x.pre.has(tr)) { const r = x.trk.get(tr); const l = DB.list.find(e => norm(e.trk) === tr && e.code !== (ST.cur || {}).code); if (r || l) out.warn.push('Ce n° de suivi est déjà enregistré : ' + (r ? r[mp.code] : l.code) + '. Même colis deux fois ?'); }
   msg(out.warn.concat(out.info).join('\n'), out.warn.length ? 'warn' : out.info.length ? 'ok' : '');
   /* double bip once when a new problem appears (not while an IMEI is still being typed) */
@@ -940,7 +978,7 @@ function lineOf(e) {
   const put = (k, v) => { if (mp[k] != null && v !== '' && v != null && !String(a[mp[k]] ?? '').trim()) a[mp[k]] = v; };
   const empty = /^空包裹/.test(String(e.sku || ''));   /* empty parcel: as in the clients' Excels, no 在库 and no 无id */
   put('ws', empty ? '' : '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl || (empty ? '' : '无id'));  /* no ID / code chosen: 无id, as in the clients' Excels */
-   put('pw', e.pw); put('dp', e.dp);
+   put('pw', e.pw); put('dp', [mp.pw == null ? e.pw : '', e.dp].filter(Boolean).join(' '));   /* no 开机 column (DE-24): 不开机 goes with the problems */
   /* the row's own dates come back as dates, not as Excel numbers */
   if (e.rowVals) for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
   return Array.from(a, v => String(v ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t');
@@ -2408,7 +2446,13 @@ const R = [
   [/^Santé (\d+) %/, '健康度 $1%'], [/, (\d+) cycles/, '，$1 次循环'],
   [/Excel enregistré le ([\d/]+) à ([\d:]+)/, 'Excel 保存于 $1 $2'], [/— feuille/, '— 工作表'], [/, (\d+) lignes\. Entreprise/, '，共 $1 行。公司'], [/, (\d+) téléphones\. Entreprise/, '，共 $1 台手机。公司'], [/, dernier code/, '，最后编码'],
   [/^Colonnes :/, '列：'], [/n° de suivi =/g, '物流单号 ='], [/transporteur =/g, '物流公司 ='], [/allumage =/g, '开机 ='], [/apparence =/g, '外观 ='], [/statut =/g, '状态 ='], [/quantité =/g, '数量 ='],
-  [/ \(le dernier chiffre ne correspond pas\)/, '（最后一位不对）']
+  [/ \(le dernier chiffre ne correspond pas\)/, '（最后一位不对）'],
+  [/^Mauvais code-barres : « (.+) » est un code de tri \/ une référence, pas le n° de suivi\..*$/, '条码扫错了：「$1」是分拣码或参考号，不是物流单号。请重新扫描物流单号。'],
+  [/^Dans cet Excel, le n° de suivi DHL est le WAYBILL.*$/, '这个表格里 DHL 物流单号是上面标着「WAYBILL」的条码（10 位数字）。JD… 条码不对，请重新扫描。'],
+  [/^Dans cet Excel, le n° de suivi DHL est le code-barres du bas.*$/, '这个表格里 DHL 物流单号是下面标着「(J) JD01…」的条码。WAYBILL（10 位数字）不对，请重新扫描。'],
+  [/^Ce n° \(10 chiffres\) est le WAYBILL.*$/, '这个 10 位数字是 WAYBILL，已放到「第二个 DHL 单号」。现在请扫下面的「(J) JD01…」条码作为物流单号。'],
+  [/^Le code « JD… » est le n° de suivi.*$/, 'JD… 条码是物流单号，已放到「物流单号」。'],
+  [/N° de suivi « (.+) » : format jamais vu dans cet Excel\. Vérifie que c’est le bon code-barres \(et qu’il ne manque pas un chiffre\)\./, '物流单号「$1」的格式在这个表格里从没出现过。请确认扫的是正确的条码（没有少数字）。']
 ];
 const KEY = 'djtech.lang';
 let LANG = (() => { try { return localStorage.getItem(KEY) || 'fr'; } catch { return 'fr'; } })();
