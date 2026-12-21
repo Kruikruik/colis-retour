@@ -838,7 +838,8 @@ function lineOf(e) {
   const x = ST.x, mp = x.map, a = e.rowNum && e.rowVals ? [...e.rowVals] : [];
   /* on an announced row a cell already filled is never overwritten */
   const put = (k, v) => { if (mp[k] != null && v !== '' && v != null && !String(a[mp[k]] ?? '').trim()) a[mp[k]] = v; };
-  put('ws', '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('ord', e.ord); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl); put('pw', e.pw); put('dp', e.dp);
+  put('ws', '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('ord', e.ord); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl || '无id');  /* no ID / code chosen: 无id, as in the clients' Excels */
+   put('pw', e.pw); put('dp', e.dp);
   /* the row's own dates come back as dates, not as Excel numbers */
   if (e.rowVals) for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
   return Array.from(a, v => String(v ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t');
