@@ -1034,8 +1034,53 @@ const IPH = { 'iPhone10,1': '8', 'iPhone10,4': '8', 'iPhone10,2': '8 Plus', 'iPh
   'iPhone14,4': '13 mini', 'iPhone14,5': '13', 'iPhone14,2': '13 Pro', 'iPhone14,3': '13 Pro Max', 'iPhone14,6': 'SE 2022', 'iPhone14,7': '14', 'iPhone14,8': '14 Plus', 'iPhone15,2': '14 Pro', 'iPhone15,3': '14 Pro Max',
   'iPhone15,4': '15', 'iPhone15,5': '15 Plus', 'iPhone16,1': '15 Pro', 'iPhone16,2': '15 Pro Max', 'iPhone17,3': '16', 'iPhone17,4': '16 Plus', 'iPhone17,1': '16 Pro', 'iPhone17,2': '16 Pro Max', 'iPhone17,5': '16e',
   'iPhone18,3': '17', 'iPhone18,4': 'Air', 'iPhone18,1': '17 Pro', 'iPhone18,2': '17 Pro Max', 'iPhone18,5': '17e' };
+/* iPads: family, screen size, chip, generation, year (the SKUs are written many ways: « 11寸 iPad Air (M3) », « iPad Air 11 (2025) 7e »…) */
+const IPD = {};
+for (const [ids, o] of [
+  [['iPad7,11', 'iPad7,12'], { f: 'base', g: 7, y: 2019, z: '10.2' }], [['iPad11,6', 'iPad11,7'], { f: 'base', g: 8, y: 2020, z: '10.2' }],
+  [['iPad12,1', 'iPad12,2'], { f: 'base', g: 9, y: 2021, z: '10.2' }], [['iPad13,18', 'iPad13,19'], { f: 'base', g: 10, y: 2022, z: '10.9' }],
+  [['iPad15,7', 'iPad15,8'], { f: 'base', g: 11, y: 2025, z: '11', c: 'a16' }],
+  [['iPad11,1', 'iPad11,2'], { f: 'mini', g: 5, y: 2019, z: '7.9' }], [['iPad14,1', 'iPad14,2'], { f: 'mini', g: 6, y: 2021, z: '8.3' }],
+  [['iPad16,1', 'iPad16,2'], { f: 'mini', g: 7, y: 2024, z: '8.3', c: 'a17' }],
+  [['iPad11,3', 'iPad11,4'], { f: 'air', g: 3, y: 2019, z: '10.5' }], [['iPad13,1', 'iPad13,2'], { f: 'air', g: 4, y: 2020, z: '10.9' }],
+  [['iPad13,16', 'iPad13,17'], { f: 'air', g: 5, y: 2022, z: '10.9', c: 'm1' }],
+  [['iPad14,8', 'iPad14,9'], { f: 'air', g: 6, y: 2024, z: '11', c: 'm2' }], [['iPad14,10', 'iPad14,11'], { f: 'air', g: 6, y: 2024, z: '13', c: 'm2' }],
+  [['iPad15,3', 'iPad15,4'], { f: 'air', g: 7, y: 2025, z: '11', c: 'm3' }], [['iPad15,5', 'iPad15,6'], { f: 'air', g: 7, y: 2025, z: '13', c: 'm3' }],
+  [['iPad8,1', 'iPad8,2', 'iPad8,3', 'iPad8,4'], { f: 'pro', g: 1, y: 2018, z: '11' }], [['iPad8,5', 'iPad8,6', 'iPad8,7', 'iPad8,8'], { f: 'pro', g: 3, y: 2018, z: '12.9' }],
+  [['iPad8,9', 'iPad8,10'], { f: 'pro', g: 2, y: 2020, z: '11' }], [['iPad8,11', 'iPad8,12'], { f: 'pro', g: 4, y: 2020, z: '12.9' }],
+  [['iPad13,4', 'iPad13,5', 'iPad13,6', 'iPad13,7'], { f: 'pro', g: 3, y: 2021, z: '11', c: 'm1' }], [['iPad13,8', 'iPad13,9', 'iPad13,10', 'iPad13,11'], { f: 'pro', g: 5, y: 2021, z: '12.9', c: 'm1' }],
+  [['iPad14,3', 'iPad14,4'], { f: 'pro', g: 4, y: 2022, z: '11', c: 'm2' }], [['iPad14,5', 'iPad14,6'], { f: 'pro', g: 6, y: 2022, z: '12.9', c: 'm2' }],
+  [['iPad16,3', 'iPad16,4'], { f: 'pro', g: 5, y: 2024, z: '11', c: 'm4' }], [['iPad16,5', 'iPad16,6'], { f: 'pro', g: 7, y: 2024, z: '13', c: 'm4' }]
+]) for (const id of ids) IPD[id] = o;
+const ipdName = o => 'iPad' + (o.f === 'base' ? ' ' + o.g : ' ' + (o.f === 'mini' ? 'mini' : o.f[0].toUpperCase() + o.f.slice(1)) + (o.f === 'mini' ? ' ' + o.g : ' ' + o.z.replace('12.9', '12,9') + '"')) + (o.c ? ' ' + o.c.toUpperCase() : '') + ' (' + o.y + ')';
+function ipadSkus(d) {
+  const o = IPD[d.productType]; if (!ST.x || !o) return [];
+  const gb = devGB(d), gk = gb ? (gb >= 1024 ? gb / 1024 + 'tb' : gb + 'gb') : '', reg = devRegion(d).toLowerCase(), cell = !!(d.imei || d.imei2);
+  const sizes = o.z === '12.9' ? ['12', '13', '12寸', '13寸'] : [o.z.split('.')[0], o.z.split('.')[0] + '寸'];
+  const REG = ['ll', 'cn', '3j', 'fr', 'uk', 'hk', 'kh', 'eu', 'jp', 'us'];
+  return ST.x.skus.map(sk => {
+    const T = String(sk.key || '').split(' '), has = w => T.includes(w);
+    if (!has('ipad') || ['macbook', 'watch', 'pencil', 'keyboard', 'tab'].some(has)) return null;
+    const air = T.some(t => /^air\d*$/.test(t)), pro = has('pro'), mini = has('mini');
+    if ((o.f === 'air') !== air || (o.f === 'pro') !== pro || (o.f === 'mini') !== mini) return null;
+    if (gk && !has(gk)) return null;
+    const chips = T.filter(t => /^(m[1-5]|a1\d)$/.test(t)); if (chips.length && !chips.includes(o.c)) return null;
+    const years = T.filter(t => /^20[12]\d$/.test(t)); if (years.length && !years.includes(String(o.y))) return null;
+    /* generation written « 7e », « 7th », « air7 », or a small number (« mini 6 », « iPad 10 », « Air 4 ») */
+    const gens = [];
+    for (const t of T) { let m = /^(\d{1,2})(e|th)$/.exec(t) || /^air(\d)$/.exec(t); if (m) { gens.push(+m[1]); continue; }
+      if (/^\d{1,2}$/.test(t)) { const n = +t; if (o.f === 'base' ? n >= 5 && n <= 12 : n <= 8) gens.push(n); } }
+    if (gens.length && !gens.includes(o.g)) return null;
+    const sz = T.filter(t => /^(1[0-3]|[78])寸$/.test(t) || (o.f !== 'base' && /^1[0-3]$/.test(t))); if (sz.length && !sz.some(t => sizes.includes(t))) return null;
+    const isCell = T.some(t => /^(5gb|4gb|5g|4g|lte|cellular|cell)$/.test(t)), wifiOnly = has('wifi') && !isCell;
+    if ((cell && wifiOnly) || (!cell && isCell)) return null;
+    const sure = !!(chips.length || years.length || gens.length), r = REG.find(has);
+    return { s: sk.s, n: (sure ? 4 : 0) + (r && r === reg ? 1 : 0) + (colLearnt(d) && has(colLearnt(d)) ? 2 : 0) };
+  }).filter(Boolean).sort((a, b) => b.n - a.n).slice(0, 12).map(x => x.s);
+}
 const devModel = d => {
   if (IPH[d.productType]) return 'iPhone ' + IPH[d.productType];
+  if (IPD[d.productType]) return ipdName(IPD[d.productType]);
   const e = ST.x && (d.imei || d.sn) ? ST.x.idx.imei.get(norm(d.imei || d.sn)) : null;   /* a model newer than this list: named after its SKU in the Excel */
   if (e && e.size) return [...e.keys()][0].replace(/\s*\d+\s*(gb|go|g|tb|to)\b.*$/i, '').trim() + ' (' + d.productType + ')';
   return /^iPhone/.test(d.productType || '') ? 'iPhone récent (' + d.productType + ')' : /^iPad/.test(d.productType || '') ? 'iPad (' + d.productType + ')' : (d.productType || 'Appareil Apple');
@@ -1055,6 +1100,7 @@ function colLearn(e) {   /* after printing: this model + this colour number = th
   COLMAP[k] = c[0]; try { localStorage.setItem(CKEY, JSON.stringify(COLMAP)); } catch {}
 }
 function devSkus(d) {
+  if (IPD[d.productType]) return ipadSkus(d);
   const t = IPH[d.productType]; if (!ST.x || !t) return [];
   const [num, ...v] = t.toLowerCase().split(' '), want = num === 'se' ? 'se' : v.join(''), gb = devGB(d), reg = devRegion(d).toLowerCase();
   const REG = ['ll', 'cn', '3j', 'fr', 'uk', 'hk', 'kh', 'eu', 'jp', 'us'];
@@ -1145,7 +1191,7 @@ function devApply(d) {
     const L = devSkus(d), col = colLearnt(d), withCol = col ? L.filter(s => skuKey(s).split(' ').includes(col)) : [];
     if (withCol.length === 1) { $('#fSku').value = withCol[0]; notes.push(`SKU choisi d’après la couleur de l’appareil (${col}, reconnue sur ce PC) : vérifie-le.`); }
     else if (L.length) showSugg(`SKU pour cet ${devLabel(d)} (${col ? 'couleur probable : ' + col + ', en premier' : 'choisis la couleur'})`, L);
-    else if (IPH[d.productType]) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`);
+    else if (IPH[d.productType] || IPD[d.productType]) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`);
   }
   beep(d.fmip === true ? 'bad' : 'ok');
   checkInfo(notes.join(' ')); setState('edit'); setTimeout(focusNext, 0);
