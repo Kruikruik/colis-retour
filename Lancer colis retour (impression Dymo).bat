@@ -1,6 +1,6 @@
 @echo off
 rem Ouvre "Enregistrement colis retour.html" dans un Chrome a part. A l'impression, la fenetre de Chrome
-rem s'ouvre pour choisir l'imprimante (Chrome retient la derniere choisie et le format 54 x 25 mm).
+rem s'ouvre pour choisir l'imprimante (Chrome retient la derniere choisie et le papier DYMO 25 x 54 mm).
 rem Ce fichier doit rester dans le meme dossier que "Enregistrement colis retour.html".
 set "PAGE=%~dp0Enregistrement colis retour.html"
 if not exist "%PAGE%" (
