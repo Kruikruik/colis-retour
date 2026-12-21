@@ -782,11 +782,14 @@ const wpsDate = d => { const [y, m, j] = String(d).split('-'); return y && m ? `
 function labelHtml(e, u) {
   const bc = e.imei || e.trk, parts = [];
   const lines = [LO.code, LO.sku, LO.trk || LO.date].filter(Boolean).length, big = LO.bar ? 1 : 1.5;
-  if (LO.code) parts.push(`<div class="lc" style="font-size:${(LO.bar ? 20 : 30) * (lines < 2 ? 1.3 : 1)}${u}">${esc(e.code)}</div>`);
-  if (LO.sku) parts.push(`<div class="ls" style="font-size:${11 * big}${u};margin-top:2${u};max-height:${24 * big}${u}">${esc(e.sku)}</div>`);
+  /* code and SKU large; the barcode keeps a fixed small height (it was taking the whole label) */
+  if (LO.code) parts.push(`<div class="lc" style="font-size:${(LO.bar ? 26 : 32) * (lines < 2 ? 1.25 : 1)}${u}">${esc(e.code)}</div>`);
+  /* the SKU on one line when it can: its size follows its length (a long SKU gets smaller, never under the barcode) */
+  const sk = String(e.sku || ''), sf = Math.max(9, Math.min(15 * big, 200 / (0.56 * Math.max(1, sk.length))));
+  if (LO.sku) parts.push(`<div class="ls" style="flex:none;font-size:${sf.toFixed(1)}${u};margin-top:2${u};max-height:${(sf * 2.3).toFixed(1)}${u}">${esc(sk)}</div>`);
   const ex = [LO.trk && e.trk && e.trk !== bc ? e.trk : '', LO.date ? wpsDate(e.date) : ''].filter(Boolean).join('   ');
   if (ex) parts.push(`<div class="lx" style="font-size:${9 * big}${u};margin-top:1${u}">${esc(ex)}</div>`);
-  if (LO.bar && bc) { parts.push(`<div style="flex:1;min-height:18${u};margin-top:2${u};display:flex">${code128(bc)}</div>`); if (LO.bartxt) parts.push(`<div class="li" style="font-size:9${u};margin-top:1${u}">${esc(bc)}</div>`); }
+  if (LO.bar && bc) { parts.push(`<div style="flex:1 1 auto;min-height:13${u};max-height:20${u};margin-top:2${u};display:flex">${code128(bc)}</div>`); if (LO.bartxt) parts.push(`<div class="li" style="font-size:8${u};margin-top:1${u}">${esc(bc)}</div>`); }
   else if (LO.bartxt && bc) parts.push(`<div class="li" style="font-size:11${u};margin-top:2${u}">${esc(bc)}</div>`);
   return `<div class="lab">${parts.join('')}</div>`;
 }
