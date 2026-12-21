@@ -43,7 +43,7 @@ td.sku{white-space:normal}
 .ac div.new{border-top:1px solid #eaecf0;color:var(--acc);font-weight:600}
 #lopts label{font-weight:400;display:flex;gap:6px;align-items:center}
 #lopts input{width:auto}
-#preview{width:288px;height:144px;border:1px solid var(--line);border-radius:6px;margin-top:6px;background:#fff;overflow:hidden}
+#preview{width:311px;height:144px;border:1px solid var(--line);border-radius:6px;margin-top:6px;background:#fff;overflow:hidden}
 .lab{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;height:100%;padding:4% 4%;overflow:hidden;font-family:Arial,sans-serif;color:#000}
 .lab>*{width:100%}
 .lab .lc{font-weight:700;line-height:1}
@@ -51,13 +51,13 @@ td.sku{white-space:normal}
 .lab svg{display:block;width:100%;flex:1;min-height:0}
 .lab .li{line-height:1;text-align:center}
 @media print{
-  @page{size:50mm 25mm;margin:0}
+  @page{size:54mm 25mm;margin:0}
   html,body{background:#fff;margin:0}
   main{display:none}
   /* only the labels are printed (not the FR / 中文 button or anything else fixed on the page) */
   body>*:not(#label){display:none!important}
   /* each label fills the page the DYMO is set to (its label size); one page per copy */
-  /* DYMO labels 50 × 25 mm */
+  /* DYMO labels 54 × 25 mm */
   #label{display:block;width:100vw}
   #label .lab{height:100vh;break-after:page;page-break-after:always;transform:translate(var(--dx,0mm),var(--dy,0mm))}
   #label .lab:last-child{break-after:auto;page-break-after:auto}
