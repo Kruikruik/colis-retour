@@ -87,7 +87,7 @@ html[lang=zh-CN] .frOnly{display:none!important}
   </div>
   <div class="row"><label for="fTrk">N° de suivi</label><input id="fTrk" autocomplete="off" disabled></div>
   <div class="row"><label for="fSku">SKU</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><div id="ac" class="ac"></div><div id="skuTr" class="zht frOnly noi18n" style="display:none"></div></div></div>
-  <div class="row"><label>Cas spécial</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" id="bEmpty" disabled title="Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)">Colis vide · 空包裹</button><div class="seg multi" data-f="dp"><button type="button" data-v="发错型号" title="发错型号">Mauvais modèle</button><button type="button" data-v="发错颜色" title="发错颜色">Mauvaise couleur</button></div></div></div>
+  <div class="row"><label>Cas spécial</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" id="bEmpty" disabled title="Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)">Colis vide · 空包裹</button><div class="seg multi" data-f="dp"><button type="button" data-v="未拆封" title="未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)">Neuf, jamais ouvert</button><button type="button" data-v="发错型号" title="发错型号">Mauvais modèle</button><button type="button" data-v="发错颜色" title="发错颜色">Mauvaise couleur</button></div></div></div>
   <div class="row"><label for="fImei">IMEI / SN <span class="mut">(ou n° de suivi)</span></label><input id="fImei" autocomplete="off" disabled></div>
   <div class="row" id="devRow" style="display:none"><label>Appareil branché</label><div id="dev" class="mut"></div></div>
   <div id="qrBox" style="display:none;margin:0 0 12px;padding:12px;border:1px solid #ddd;border-radius:10px;background:#fff">
@@ -2309,7 +2309,7 @@ const D = {
   // enregistrement
   'Enregistrement colis retour': '退货包裹登记', 'Code du colis': '包裹编码', 'Clique « Nouveau »': '点“新建”', 'Nouveau': '新建',
   'N° de suivi': '物流单号', 'IMEI / SN': 'IMEI / 序列号', '(ou n° de suivi)': '（或物流单号）', 'N° de commande': '订单号', '2e n° DHL': '第二个 DHL 单号', '(si besoin)': '（需要时）',
-  'Cas spécial': '特殊情况', 'Colis vide · 空包裹': '空包裹', 'Mauvais modèle': '发错型号', 'Mauvaise couleur': '发错颜色',
+  'Cas spécial': '特殊情况', 'Colis vide · 空包裹': '空包裹', 'Mauvais modèle': '发错型号', 'Neuf, jamais ouvert': '未拆封', '未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)': '未拆封：全新未开封（扫描盒子上的 IMEI）', 'Mauvaise couleur': '发错颜色',
   'Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)': '收到空包裹：型号 = 空包裹（括号里保留应收型号）',
   'Allumage': '开机', 'Ne s\'allume pas': '不开机', 'Charge': '充电', 'Ne charge pas': '不充电', 'Redémarrage': '重启', 'Redémarre tout seul': '自动重启',
   'Apparence': '外观', 'Écran rayé': '屏幕划痕', 'Vitre arrière rayée': '后玻璃划痕', 'Écran fissuré': '屏幕碎', 'Bloc écran': '屏幕坏', 'Vitre arrière fissurée': '后玻璃碎', 'Coque rayée': '壳花',
