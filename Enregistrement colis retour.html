@@ -359,7 +359,7 @@ async function openFile(f) {
     $('#xinfo').innerHTML = (age > 3 * 3600e3 ? `<div class="msg warn" style="display:block;margin:0 0 8px">${ageTxt} : il a plus de 3 heures. Si quelqu'un a enregistré des colis depuis dans le WPS, télécharge-le à nouveau, sinon les codes risquent de faire doublon.</div>` : '') + `✓ <b>${esc(f.name)}</b> <span class="mut">(${ageTxt})</span> — feuille <b>${esc(x.name)}</b>, ${x.rows.length} lignes. Entreprise <b>${esc(x.prefix.replace(/-$/, ''))}</b>, dernier code <b>${esc(last ? last[mp.code] : '—')}</b>.<br>Colonnes : ${esc(cols)} <a href="#" id="fixCols">Corriger</a><div id="colFix"></div>` + (DB.used.length ? `<br>${DB.used.length} code(s) déjà imprimé(s) sur ce PC mais pas encore dans cet Excel : ${esc(DB.used.join(', '))}` : '');
     if (x.dups.length) $('#xinfo').innerHTML += `<div class="msg warn" style="display:block;margin:8px 0 0">Codes en double déjà dans cet Excel : ${esc(x.dups.slice(0, 12).join(', '))}${x.dups.length > 12 ? '…' : ''}. Le prochain code part du plus grand, donc pas de nouveau doublon.</div>`;
     if (x.pre.size) $('#xinfo').innerHTML += `<br><span class="mut">${x.pre.size} colis annoncés dans l'Excel sans code (ligne déjà préparée avec le n° de suivi) : en scannant leur n° de suivi, le logiciel remplit leur ligne.</span>`;
-    $('#ordRow').style.display = mp.ord != null ? '' : 'none';
+    $('#ordRow').style.display = 'none';   /* order number: not needed (asked on 21/12) */
     $('#bNew').disabled = false; renderList(); setState('idle');
     $('#fixCols').onclick = ev => { ev.preventDefault(); colEditor(); };
   } catch (e) { $('#xinfo').textContent = ''; msg('Impossible de lire ce fichier : ' + e.message, 'err'); }
@@ -795,7 +795,7 @@ $('#fCar').addEventListener('change', () => {
 });
 $('#bNew').onclick = () => {
   if (ST.state === 'printed' && !confirm('La ligne de ' + ST.cur.code + ' n’a pas été copiée. Continuer quand même ?')) return;
-  if (ST.pr && ST.state === 'edit' && ST.pr.code === ST.cur.code) { if (!confirm('L’étiquette ' + ST.cur.code + ' est imprimée mais l’appareil n’est pas validé. L’abandonner ? (le code reste pris, il ne sera pas redonné)')) return; }
+  if (ST.pr && ST.state === 'edit' && ST.pr.code === ST.cur.code) { if (!confirm('L’étiquette ' + ST.cur.code + ' est imprimée mais la ligne n’est pas encore copiée. Elle reste dans l’historique (bouton « Copier »). Passer au suivant ?')) return; }
   else if (ST.state === 'edit' && filled() && !confirm('Le code ' + ST.cur.code + ' n’a pas été imprimé. L’abandonner ?')) return;
   ST.pr = null;
   const code = nextCode(); if (!code) return msg('Je n’arrive pas à calculer le code suivant.', 'err');
@@ -808,11 +808,11 @@ $('#bNew').onclick = () => {
    A tracking number already registered usually means the same parcel twice: asks before printing. */
 function checkInfo(note) {
   const x = ST.x, mp = x.map, im = norm($('#fImei').value), tr = norm($('#fTrk').value), out = { warn: [], info: [] }; if (note) ST.note = note; if (ST.note) out.info.push(ST.note);
-  if (im) { const prev = (x.imei.get(im) || []).map(r => r[mp.code]).concat(DB.list.filter(e => norm(e.imei) === im).map(e => e.code)); if (prev.length) out.info.push(`Cet appareil est déjà revenu ${prev.length} fois : ${prev.join(', ')}`); }
+  if (im) { const prev = (x.imei.get(im) || []).map(r => r[mp.code]).concat(DB.list.filter(e => norm(e.imei) === im && e.code !== (ST.cur || {}).code).map(e => e.code)); if (prev.length) out.info.push(`Cet appareil est déjà revenu ${prev.length} fois : ${prev.join(', ')}`); }
   const luhn = d => { let s = 0; for (let i = 0; i < d.length; i++) { let n = +d[d.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; } return s % 10 === 0; };
   /* only something that looks like an IMEI (14 to 16 digits) is checked: a serial number or a tracking number put in its place is fine */
   if (/^\d{14,16}$/.test(im) && (im.length !== 15 || !luhn(im))) out.warn.push(`IMEI à vérifier : ${im.length === 15 ? 'le dernier chiffre ne correspond pas' : im.length + ' chiffres au lieu de 15'}. Faute de frappe ou mauvais code scanné ?`);
-  if (tr && !x.pre.has(tr)) { const r = x.trk.get(tr); const l = DB.list.find(e => norm(e.trk) === tr); if (r || l) out.warn.push('Ce n° de suivi est déjà enregistré : ' + (r ? r[mp.code] : l.code) + '. Même colis deux fois ?'); }
+  if (tr && !x.pre.has(tr)) { const r = x.trk.get(tr); const l = DB.list.find(e => norm(e.trk) === tr && e.code !== (ST.cur || {}).code); if (r || l) out.warn.push('Ce n° de suivi est déjà enregistré : ' + (r ? r[mp.code] : l.code) + '. Même colis deux fois ?'); }
   msg(out.warn.concat(out.info).join('\n'), out.warn.length ? 'warn' : out.info.length ? 'ok' : '');
   /* double bip once when a new problem appears (not while an IMEI is still being typed) */
   const sig = out.warn.filter(w => /déjà enregistré|dernier chiffre/.test(w)).join('|'); if (sig && sig !== ST.lastWarn) beep('bad'); ST.lastWarn = sig;
@@ -880,6 +880,8 @@ preview();
 function curEntry() {
   return { code: ST.cur.code, sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim(), shop: (ST.extra || {}).shop || '' };
 }
+/* a row announced by the client (prepared in its Excel) for this tracking number: the line goes on that row */
+function attachPre(e) { if (ST.pre && !e.rowNum) { e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? ''); ST.x.pre.delete(norm(e.trk)); } }
 /* what the label shows: a change after printing means the label is no longer right */
 const labelSig = e => [e.code, e.sku, e.imei, e.trk, e.date].join('|');
 /* 1) « Imprimer » prints only: the code is kept (never given again) but nothing is validated; the fields stay open */
@@ -892,9 +894,13 @@ $('#bPrint').onclick = async () => {
     const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nImprimer quand même ?')) return;
     DB.used.push(code); saveAll();
   }
-  const e = curEntry(); ST.pr = { code, sig: labelSig(e) };
+  /* printed = kept in the history right away (line not copied yet); « Valider » completes this same entry and copies it */
+  let e;
+  if (again && ST.pr.e) { e = Object.assign(ST.pr.e, curEntry()); }
+  else { e = { ...curEntry(), printed: true, at: new Date().toISOString() }; attachPre(e); DB.list.push(e); }
+  ST.pr = { code, sig: labelSig(e), e }; saveAll(); renderList();
   printLabel(e); setState('edit');
-  msg('Étiquette ' + code + ' imprimée. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne ».', 'ok');
+  msg('Étiquette ' + code + ' imprimée et gardée dans l’historique. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne ».', 'ok');
   setTimeout(() => $('#bValid').focus({ preventScroll: true }), 300);
 };
 /* 2) « Valider » records the device and copies its line for the WPS */
@@ -905,11 +911,11 @@ $('#bValid').onclick = async () => {
   if (!lab && (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code)))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
   const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nValider quand même ?')) return;
   if (!lab) DB.used.push(code);
-  const e = { ...curEntry(), printed: true, at: new Date().toISOString(), ...(lab ? {} : { noLabel: true }) };
+  const e = lab && ST.pr.e ? Object.assign(ST.pr.e, curEntry(), { printed: true }) : { ...curEntry(), printed: true, at: new Date().toISOString(), noLabel: true };
   /* the label was printed with other information (SKU, IMEI…): offered to print it again before validating */
   const changed = lab && labelSig(e) !== ST.pr.sig, again = changed && confirm('Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de ' + code + '.\n\nRéimprimer l’étiquette corrigée ?');
-  if (ST.pre) { e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? ''); ST.x.pre.delete(norm(e.trk)); }
-  DB.list.push(e); ST.pr = null; saveAll();
+  if (!(lab && ST.pr.e)) { attachPre(e); DB.list.push(e); }
+  ST.pr = null; saveAll();
   ST.cur = e; ST.last = e;
   /* the line is copied first, while the click still counts (after a print window the browser may refuse the clipboard) */
   const copied = await copyText(lineOf(e)); if (copied) e.copied = true; saveAll();
@@ -933,7 +939,7 @@ function lineOf(e) {
   /* on an announced row a cell already filled is never overwritten */
   const put = (k, v) => { if (mp[k] != null && v !== '' && v != null && !String(a[mp[k]] ?? '').trim()) a[mp[k]] = v; };
   const empty = /^空包裹/.test(String(e.sku || ''));   /* empty parcel: as in the clients' Excels, no 在库 and no 无id */
-  put('ws', empty ? '' : '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('ord', e.ord); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl || (empty ? '' : '无id'));  /* no ID / code chosen: 无id, as in the clients' Excels */
+  put('ws', empty ? '' : '在库'); put('qty', '1'); put('code', e.code); put('sku', e.sku); put('imei', e.imei); put('shop', e.shop); put('car', e.car); put('trk', e.trk); put('date', wpsDate(e.date)); put('trk2', e.trk2); put('idl', e.idl || (empty ? '' : '无id'));  /* no ID / code chosen: 无id, as in the clients' Excels */
    put('pw', e.pw); put('dp', e.dp);
   /* the row's own dates come back as dates, not as Excel numbers */
   if (e.rowVals) for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
@@ -2359,10 +2365,10 @@ const D = {
 };
 const R = [
   [/^Problème à écrire dans 检测出的问题详情 \(en chinois de préférence\) :$/, '要写进“检测出的问题详情”的问题（最好用中文）：'],
-  [/^Étiquette (\S+) imprimée\. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne »\.$/, '$1 的标签已打印。贴上标签，检查设备，然后点“确认并复制这一行”。'],
+  [/^Étiquette (\S+) imprimée et gardée dans l’historique\. Colle-la, vérifie l’appareil, puis clique « Valider et copier la ligne »\.$/, '$1 的标签已打印并保存在记录里。贴上标签，检查设备，然后点“确认并复制这一行”。'],
   [/Appareil (\S+) validé et ligne copiée : /, '$1 已确认，这一行已复制：'], [/^Appareil (\S+) validé\. Clique « Copier la ligne » puis colle-la dans le WPS\./, '$1 已确认。点“复制这一行到 WPS”，然后粘贴到 WPS。'],
   [/Attention : l’étiquette imprimée n’est plus à jour \(« Réimprimer la dernière » pour la refaire\)\./, '注意：打印的标签已经不对了（点“重新打印上一张”重新打印）。'],
-  [/^L’étiquette (\S+) est imprimée mais l’appareil n’est pas validé\. L’abandonner \? \(le code reste pris, il ne sera pas redonné\)$/, '$1 的标签已打印，但设备还没确认。放弃吗？（这个编码保留，不会再用）'],
+  [/^L’étiquette (\S+) est imprimée mais la ligne n’est pas encore copiée\. Elle reste dans l’historique \(bouton « Copier »\)\. Passer au suivant \?$/, '$1 的标签已打印，但这一行还没复制。它保留在记录里（「Copier」按钮）。继续下一个吗？'],
   [/^Le SKU, l’IMEI ou le n° de suivi a changé depuis l’impression de (\S+)\.\n\nRéimprimer l’étiquette corrigée \?$/, '$1 打印后 SKU、IMEI 或物流单号改了。\n\n重新打印改好的标签吗？'],
   [/ \(si présent\)$/, '（如果有）'], [/^\*#0\*# > Sensor \/ boutons$/, '*#0*# > Sensor / 按键'],
   [/IMEI lu sur l’appareil branché\./g, '已从连接的设备读取 IMEI。'], [/IMEI lu sur le téléphone branché\./g, '已从连接的手机读取 IMEI。'],
