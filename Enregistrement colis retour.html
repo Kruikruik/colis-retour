@@ -99,6 +99,7 @@ td.sku{white-space:normal}
   <div class="row"><label>Allumage</label><div class="seg" data-f="pw"><button type="button" data-v="不开机">Ne s'allume pas</button></div></div>
   <div class="row"><label>Charge</label><div class="seg multi" data-f="dp"><button type="button" data-v="不充电">Ne charge pas</button></div></div>
   <div class="row"><label>Redémarrage</label><div class="seg multi" data-f="dp"><button type="button" data-v="自动重启">Redémarre tout seul</button></div></div>
+  <div class="row"><label>Boutons</label><div class="seg multi" data-f="dp"><button type="button" data-v="开关键不工作" title="开关键不工作">Bouton power HS</button></div></div>
   <div class="row"><label>Écran noir</label><div class="seg multi" data-f="dp"><button type="button" data-v="大屏不显示" title="大屏不显示 (écran principal / intérieur)">Écran noir principal</button><button type="button" data-v="小屏不显示" title="小屏不显示 (écran secondaire / extérieur des pliables)">Écran noir secondaire</button></div></div>
   <div class="row"><label>ID</label><div class="seg" data-f="idl"><button type="button" data-v="有id">ID</button><button type="button" data-v="有密码">Code</button></div></div>
     <div class="row"><label>Apparence</label><div class="seg multi" data-f="dp"><button type="button" data-v="屏幕划痕">Écran rayé</button><button type="button" data-v="后玻璃划痕">Vitre arrière rayée</button><button type="button" data-v="屏幕碎">Écran fissuré</button><button type="button" data-v="屏幕坏">Bloc écran</button><button type="button" data-v="后玻璃碎">Vitre arrière fissurée</button><button type="button" data-v="壳花">Coque rayée</button></div></div>
@@ -2189,6 +2190,7 @@ return {QRCode:R("index"),L:R("QRErrorCorrectLevel")};})();
 /* ---------- Français / 中文 : bouton en haut à droite, retenu sur ce PC. Traduit l'écran sans toucher aux données ni à l'Excel. ---------- */
 (function () {
 const D = {
+  'Boutons': '按键', 'Bouton power HS': '开关键不工作',
   'Écran noir': '黑屏', 'Écran noir principal': '大屏不显示', 'Écran noir secondaire': '小屏不显示',
   'Valider et copier la ligne': '确认并复制这一行', 'Réimprimer l’étiquette': '重新打印标签', '3. Validé (ligne copiée)': '3. 已确认（已复制这一行）',
   // commun
