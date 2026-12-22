@@ -172,6 +172,10 @@ body[data-s=idle] .side .preview-wrap{display:none}
 .mi.nc,.mi.nc span{color:var(--warn)}
 .mi button.cp{font-size:13px;padding:5px 11px;background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
 #nLate{color:var(--warn);font-size:13px;font-weight:600}
+.mi.bad,.mi.bad span,#nLate.bad{color:var(--bad)}
+.mi button.rc{font-size:13px;padding:5px 11px}
+button.rc{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+#list tr.bad td{background:var(--bad-soft)}
 
 /* whole list */
 #allCard{margin-top:20px}
@@ -338,7 +342,7 @@ td.sku{white-space:normal}
   <div class="card" id="allCard" hidden>
     <div class="hd">
       <div><h2>Enregistrés depuis le dernier Excel glissé</h2><span id="listCount" class="mut"></span></div>
-      <button id="bCopyAll" disabled>Copier toutes les lignes</button>
+      <button id="bCopyAll" disabled title="Seulement les lignes pas encore copiées ou absentes du WPS">Copier les lignes qui manquent</button>
     </div>
     <div style="overflow-x:auto"><table><thead><tr><th>Code colis</th><th>SKU</th><th>IMEI</th><th>Suivi</th><th>Imprimé</th><th>Copié</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
     <p class="mut">Les codes imprimés ici sont retenus sur ce PC : « Nouveau » ne les redonne jamais, même si l'Excel n'est pas encore à jour.</p>
@@ -415,7 +419,7 @@ function mergeAll(S) {
     const inX = c => ST.x && ST.x.prefix === p && ST.x.codes && ST.x.codes.has(norm(c));
     const list = a.list || [], have = new Map(list.map(e => [e.code, e]));
     for (const e of s.list || []) { const l = have.get(e.code); if (!l) { list.push(e); have.set(e.code, e); } else { const lu = l.upd || l.at || '', eu = e.upd || e.at || ''; if (eu > lu) Object.assign(l, e); else if (e.copied && !l.copied && e.at === l.at) l.copied = true; } }
-    a.list = list.filter(e => !inX(e.code) && !(del[e.code] && del[e.code] > (e.at || '')));
+    a.list = list.filter(e => !(inX(e.code) && inExcel(e) === 'same') && !(del[e.code] && del[e.code] > (e.at || '')));
     const at = { ...(s.usedAt || {}) }; for (const [c, t] of Object.entries(a.usedAt || {})) if (!at[c] || t > at[c]) at[c] = t; a.usedAt = at;
     const live = new Set(a.list.map(e => e.code));
     /* a code deleted then given again (newer than the deletion) stays taken */
@@ -432,6 +436,61 @@ const saveAll = () => {
   catch (e) { ST.saveErr = 'Sauvegarde impossible sur ce PC (' + (e && e.name || e) + ') : les codes et l’historique risquent d’être perdus. Copie les lignes maintenant et préviens ton responsable.'; msg(''); }
 };
 window.addEventListener('storage', e => { if (e.key !== LS) return; syncAll(); if (ST.x && typeof renderList === 'function') { renderList(); if (ST.state) setState(ST.state); } });
+/* ---------- no parcel lost: each line registered here is compared with the Excel dropped (asked on 22/12) ----------
+   'no' its code is not in the Excel · 'same' it is there (same tracking number, IMEI or SKU) · 'blank' the row has only the code ·
+   'clash' the code belongs to another parcel: a colleague took it, the line here must stay and get a new code */
+function inExcel(e) {
+  const x = ST.x, R = x && x.byCode && x.byCode.get(norm(e.code)); if (!R) return 'no';
+  const mp = x.map, g = (r, k) => mp[k] != null ? norm(r[mp[k]]) : '', K = ['trk', 'trk2', 'imei'], mine = K.map(k => norm(e[k])).filter(Boolean);
+  if (R.some(r => K.some(k => { const v = g(r, k); return v && mine.includes(v); }))) return 'same';
+  const bare = R.filter(r => !K.some(k => g(r, k))), sk = r => mp.sku != null ? String(r[mp.sku] || '').trim() : '';
+  if (bare.some(r => sk(r) && skuKey(sk(r)) === skuKey(e.sku))) return 'same';
+  if (bare.some(r => !sk(r))) return 'blank';
+  return elsewhere(e) ? 'same' : 'clash';
+}
+/* the parcel is in the Excel under another code (changed by hand in the WPS): nothing to do */
+function elsewhere(e) {
+  const x = ST.x, mp = x.map, t = norm(e.trk), im = norm(e.imei), k = [t, im, e.sku].join('|'), C = x.elseC || (x.elseC = new Map()); if (!t) return false;
+  if (!C.has(k)) C.set(k, x.rows.some(r => norm(r[mp.code]) && norm(r[mp.trk]) === t && (im ? mp.imei != null && norm(r[mp.imei]) === im : mp.sku != null && skuKey(r[mp.sku]) === skuKey(e.sku))));
+  return C.get(k);
+}
+/* 'clash' code taken · 'late' never copied · 'miss' copied, but an Excel saved after the copy does not have it · 'ok' */
+const lineState = e => inExcel(e) === 'clash' ? 'clash' : !e.copied ? 'late' : ST.x && ST.x.miss && ST.x.miss.has(e.code) ? 'miss' : 'ok';
+const todo = () => DB.list.filter(e => ['late', 'miss'].includes(lineState(e)) && !(ST.state === 'edit' && ST.pr && ST.pr.e === e));   /* the parcel being filled in is not one of them */
+function checkLost(fileAt) {
+  const x = ST.x; x.miss = new Set();
+  for (const e of DB.list) {
+    const w = inExcel(e);
+    if (w === 'blank' && !e.rowNum) { const r = x.byCode.get(norm(e.code)).find(r => !['trk', 'trk2', 'imei', 'sku'].some(k => x.map[k] != null && String(r[x.map[k]] || '').trim())); if (r) { e.rowNum = r._r; e.rowVals = Array.from(r, v => v ?? ''); } }
+    if (e.copied && (w === 'no' || w === 'blank') && String(e.upd || e.at || '') < new Date(fileAt).toISOString() && !elsewhere(e)) x.miss.add(e.code);
+  }
+}
+function lostMsg() {
+  const by = s => DB.list.filter(e => lineState(e) === s).map(e => e.code), c = by('clash'), m = by('miss'), few = a => a.slice(0, 5).join(', ') + (a.length > 5 ? '…' : ''); if (!c.length && !m.length) return;
+  msg([c.length ? `Code déjà pris par un autre colis : ${few(c)}. Clique « Nouveau code » dans la liste.` : '', m.length ? `Copié mais absent de cet Excel : ${few(m)}. Vérifie dans le WPS, puis recopie.` : ''].filter(Boolean).join('\n'), c.length ? 'err' : 'warn'); beep('bad');
+}
+/* the age of the Excel is looked at again for each new parcel, not only when it is opened */
+function ageShow() {
+  const x = ST.x; if (!x || !x.fileAt) return; const d = new Date(x.fileAt);
+  setHtml($('#xwarn'), Date.now() - x.fileAt > 3 * 3600e3 ? `<div class="msg warn">Excel enregistré le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} : il a plus de 3 heures. Si quelqu'un a enregistré des colis depuis dans le WPS, télécharge-le à nouveau, sinon les codes risquent de faire doublon.</div>` : '');
+}
+/* « Nouveau code »: the parcel keeps everything except its code; new labels, then its line is copied as usual */
+function recode(code) {
+  const e = DB.list.find(x => x.code === code); if (!e) return;
+  if (ST.state === 'edit' && (ST.mod || ST.pr || ['#fSku', '#fImei', '#fTrk', '#fTrk2'].some(k => $(k).value.trim()))) return msg('Termine d’abord le colis en cours, puis donne un nouveau code à ' + code + '.', 'warn');
+  syncAll(); const n = nextCode(); if (!n) return msg('Je n’arrive pas à calculer le code suivant.', 'err');
+  if (!confirm(`Donner le code ${n} à ce colis (avant : ${code}) et imprimer ses étiquettes ?\n\nJette les étiquettes ${code} de ce colis.`)) return;
+  const now = new Date().toISOString(), a = { ...e, code: n, printed: true, copied: false, at: now, upd: now }; delete a.noLabel;
+  /* its announced row, only if nobody has filled it meanwhile */
+  const r = e.rowNum ? ST.x.rows.find(r => r._r === e.rowNum && !String(r[ST.x.map.code] || '').trim() && norm(r[ST.x.map.trk]) === norm(e.trk)) : null;
+  if (r) a.rowVals = Array.from(r, v => v ?? ''); else { delete a.rowNum; delete a.rowVals; }
+  DB.list = DB.list.filter(x => x !== e); DB.used = DB.used.filter(c => c !== code); (DB.del || (DB.del = {}))[code] = now; useCode(n); DB.list.push(a); saveAll();
+  ST.mod = null; ST.pr = null; ST.pre = null; ST.trkDone = ''; ST.note = ''; ST.warn = []; ST.auto = ''; FOLD.t2 = FOLD.car = false; CARAUTO = false; CARMAN = true;
+  $('#fSku').value = a.sku || ''; $('#fImei').value = a.imei || ''; $('#fTrk').value = a.trk || ''; $('#fTrk2').value = a.trk2 || ''; $('#fOrd').value = a.ord || ''; setCar(a.car || ''); $('#fDate').value = a.date || today();
+  SEG.idl = a.idl || ''; SEG.pw = a.pw || ''; SEG.dp = (a.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
+  ST.cur = a; ST.last = a; setState('printed'); renderList(); printLabel(a);
+  msg(`Nouveau code ${n} (avant : ${code}). Colle les nouvelles étiquettes, puis clique « Copier pour le WPS ».`, 'ok'); setTimeout(() => { if (ST.state === 'printed') $('#bCopy').focus({ preventScroll: true }); }, 300);
+}
 /* one memory per company (its code prefix): codes printed here, lines registered */
 let DB = { used: [], list: [] };
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -604,6 +663,7 @@ async function openFile(f) {
     for (const v of done) bf.set(v, (bf.get(v) || 0) + 1);
     const top = [...bf].sort((a, b) => b[1] - a[1]); x.block = top.length && (top.length === 1 || top[0][1] > top[1][1]) ? top[0][0] : 100;
     x.codes = new Set(x.rows.map(r => norm(r[mp.code])).filter(Boolean));
+    x.byCode = new Map(); for (const r of x.rows) { const c = norm(r[mp.code]); if (c) { if (!x.byCode.has(c)) x.byCode.set(c, []); x.byCode.get(c).push(r); } }
     /* rows already in the Excel with a tracking number but no code yet (return announced in advance, e.g. 退货标签): filled in place */
     /* several rows can be announced with the same tracking number (several devices in one parcel): a list per number */
     x.pre = new Map(); for (const r of x.rows) if (!String(r[mp.code] || '').trim() && r[mp.trk]) { const k = norm(r[mp.trk]); if (!x.pre.has(k)) x.pre.set(k, []); x.pre.get(k).push(r); }
@@ -621,7 +681,8 @@ async function openFile(f) {
     x.auto = { ...mp }; const ov = (ALL[x.prefix] || {}).cols; if (ov && ov.sheet === x.name) Object.assign(mp, ov.map);
     DB = ALL[x.prefix] || (ALL[x.prefix] = { used: [], list: [] });
     DB.used = DB.used.filter(c => !x.codes.has(norm(c)));
-    DB.list = DB.list.filter(e => !x.codes.has(norm(e.code)));
+    DB.list = DB.list.filter(e => inExcel(e) !== 'same');   /* in the Excel: done; a code taken by another parcel stays, see inExcel */
+    x.fileAt = f.lastModified || Date.now(); checkLost(x.fileAt);
     saveAll();
     /* what this client writes in the ID column for a phone nobody could look into, and for « 无法激活 » (only « unknown » values are taken: empty or 无法查看) */
     const idHabit = re => { if (mp.idl == null) return null; const c = new Map(); let n = 0; for (const r of x.rows.slice(-1500)) { const t = String((mp.pw != null && r[mp.pw]) || '') + ' ' + String((mp.dp != null && r[mp.dp]) || ''); if (!re.test(t)) continue; const v = String(r[mp.idl] || '').trim().toLowerCase(); c.set(v, (c.get(v) || 0) + 1); n++; }
@@ -644,9 +705,9 @@ async function openFile(f) {
     fillCars();
     const last = [...x.rows].reverse().find(r => parseCode(r[mp.code])?.p === x.prefix);
     const cols = ['trk', 'sku', 'imei', 'code', 'ord', 'shop', 'car', 'date', 'ws', 'qty', 'trk2', 'idl', 'pw', 'dp'].filter(k => mp[k] != null).map(k => FIELD_FR[k] + ' = ' + colName(mp[k]) + ' « ' + String(x.head[mp[k]] || '').replace(/\s+/g, ' ') + ' »').join(' · ');
-    const age = Date.now() - (f.lastModified || Date.now()), d = new Date(f.lastModified || Date.now());
+    const d = new Date(f.lastModified || Date.now());
     const ageTxt = `Excel enregistré le ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
-    $('#xwarn').innerHTML = age > 3 * 3600e3 ? `<div class="msg warn">${ageTxt} : il a plus de 3 heures. Si quelqu'un a enregistré des colis depuis dans le WPS, télécharge-le à nouveau, sinon les codes risquent de faire doublon.</div>` : '';
+    ageShow();
     $('#xinfo').innerHTML = `✓ <b>${esc(f.name)}</b> <span class="mut">(${ageTxt})</span> — feuille <b>${esc(x.name)}</b>, ${x.rows.length} lignes. Entreprise <b>${esc(x.prefix.replace(/-$/, ''))}</b>, dernier code <b>${esc(last ? last[mp.code] : '—')}</b>.<br>Colonnes : ${esc(cols)} <a href="#" id="fixCols">Corriger</a><div id="colFix"></div>` + (DB.used.length ? `<br>${DB.used.length} code(s) déjà imprimé(s) sur ce PC mais pas encore dans cet Excel : ${esc(DB.used.join(', '))}` : '');
     if (x.dups.length) $('#xinfo').innerHTML += `<div class="msg warn" style="display:block;margin:8px 0 0">Codes en double déjà dans cet Excel : ${esc(x.dups.slice(0, 12).join(', '))}${x.dups.length > 12 ? '…' : ''}. Le prochain code part du plus grand, donc pas de nouveau doublon.</div>`;
     /* rows already used by lines registered here but not yet pasted in the WPS are not offered again */
@@ -657,7 +718,7 @@ async function openFile(f) {
     $('#ordRow').style.display = 'none';   /* order number: not needed (asked on 21/12) */
     $('#fName').textContent = f.name; $('#fRows').textContent = x.rows.length + ' retours';
     try { localStorage.setItem(FKEY, JSON.stringify({ n: f.name, at: new Date().toISOString() })); } catch {}
-    $('#bNew').disabled = false; renderList(); setState('idle');
+    $('#bNew').disabled = false; renderList(); setState('idle'); lostMsg();
     $('#fixCols').onclick = ev => { ev.preventDefault(); colEditor(); };
   } catch (e) { $('#xinfo').textContent = ''; msg('Impossible de lire ce fichier : ' + (/zip|end of data/i.test(e.message) ? 'ce n’est pas un Excel .xlsx lisible (enregistre-le en .xlsx depuis le WPS).' : e.message), 'err'); }
   finally { $('#loading').hidden = true; }
@@ -1384,7 +1445,7 @@ $('#bNew').onclick = () => {
   ST.mod = null;
   ST.cur = { code };
   $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); CARAUTO = CARMAN = false; ST.warn = []; ST.auto = ''; FOLD.t2 = FOLD.car = false; $('#fDate').value = today();
-  msg(''); setState('edit'); const ce = $('#code'); ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); $('#fTrk').focus();
+  ageShow(); msg(''); setState('edit'); const ce = $('#code'); ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); $('#fTrk').focus();
   if (DEV.last) devApply(DEV.last);   /* a device already plugged in: read now, not at the next tick */
 };
 /* an IMEI already seen is normal (some phones come back many times): shown as information only.
@@ -1483,6 +1544,8 @@ function attachPre(e) {
   /* only this row leaves the announced rows: the other devices of the same parcel stay */
   const k = norm(e.trk), a = (ST.x.pre.get(k) || []).filter(r => r !== ST.pre && r._r !== ST.pre._r); if (a.length) ST.x.pre.set(k, a); else ST.x.pre.delete(k);
 }
+/* the warnings already accepted for this parcel, with the numbers they are about */
+const warnSig = w => JSON.stringify([ST.cur.code, norm($('#fTrk').value), norm($('#fTrk2').value), norm($('#fImei').value), w.warn]);
 /* what the label shows: a change after printing means the label is no longer right */
 const labelSig = e => [e.code, e.sku, e.imei, e.trk, e.date].join('|');
 /* 1) « Imprimer » prints only: the code is kept (never given again) but nothing is validated; the fields stay open */
@@ -1494,6 +1557,7 @@ $('#bPrint').onclick = async () => {
     syncAll();
     if (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
     const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nImprimer quand même ?')) return;
+    ST.okWarn = warnSig(w);
     useCode(code); saveAll();
   }
   /* printed = kept in the history right away (line not copied yet); « Valider » completes this same entry and copies it */
@@ -1513,7 +1577,7 @@ $('#bValid').onclick = async () => {
   /* validated without printing: the code is reserved here (never given again), as « Imprimer » does */
   if (!lab) syncAll();
   if (!lab && (ST.x.codes.has(norm(code)) || DB.used.some(c => norm(c) === norm(code)))) return msg('Le code ' + code + ' existe déjà. Clique « Nouveau » pour en avoir un autre.', 'err');
-  const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nCopier quand même ?')) return;
+  const w = checkInfo(); if (w.warn.length && !(lab && ST.okWarn === warnSig(w)) && !confirm(w.warn.join('\n') + '\n\nCopier quand même ?')) return;   /* checked again, asked again only if something changed since « Imprimer » */
   if (!lab) useCode(code);
   /* the printed line was deleted meanwhile (other tab): it comes back, newer than the deletion */
   const now = new Date().toISOString();
@@ -1565,9 +1629,9 @@ $('#bCopy').onclick = async () => {
   else msg('La copie n’a pas marché. Réessaie.', 'err');
 };
 $('#bCopyAll').onclick = async () => {
-  const nl = DB.list.filter(e => !e.rowNum), pr = DB.list.filter(e => e.rowNum);
+  const L = todo(), nl = L.filter(e => !e.rowNum), pr = L.filter(e => e.rowNum); if (!L.length) return;   /* only the lines that are missing: never one already in the WPS */
   if (!nl.length) return msg('Toutes ces lignes vont sur des lignes déjà préparées : copie-les une par une (bouton Copier de la ligne).', 'warn');
-  if (await copyText(nl.map(lineOf).join('\n'))) { const t = new Date().toISOString(); nl.forEach(e => { e.copied = true; e.upd = t; }); saveAll(); renderList(); msg(nl.length + ' nouvelles lignes copiées. Colle-les en colonne A de la première ligne vide du WPS.' + (pr.length ? `\n${pr.length} colis vont sur des lignes déjà préparées (${pr.map(e => 'ligne ' + e.rowNum).join(', ')}) : copie-les un par un avec leur bouton Copier.` : ''), 'ok'); }
+  if (await copyText(nl.map(lineOf).join('\n'))) { const t = new Date().toISOString(); nl.forEach(e => { e.copied = true; e.upd = t; ST.x.miss.delete(e.code); }); saveAll(); renderList(); msg(nl.length + ' nouvelles lignes copiées. Colle-les en colonne A de la première ligne vide du WPS.' + (pr.length ? `\n${pr.length} colis vont sur des lignes déjà préparées (${pr.map(e => 'ligne ' + e.rowNum).join(', ')}) : copie-les un par un avec leur bouton Copier.` : ''), 'ok'); }
 };
 /* « Modifier » : reprendre un colis déjà imprimé (défaut oublié, ID…) et recopier sa ligne, sans nouveau code ni nouvelles étiquettes */
 function startMod(code) {
@@ -1585,7 +1649,7 @@ async function saveMod() {
   const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nEnregistrer quand même ?')) return;
   const e = ST.mod, old = { sku: e.sku, imei: e.imei };
   Object.assign(e, { sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim(), upd: new Date().toISOString() });
-  const copied = await copyText(lineOf(e)); e.copied = copied; if (copied) e.upd = new Date().toISOString(); saveAll();
+  const copied = await copyText(lineOf(e)); e.copied = copied; if (copied) { e.upd = new Date().toISOString(); ST.x.miss.delete(e.code); } saveAll();
   ST.mod = null; ST.cur = e; ST.last = e; setState(copied ? 'copied' : 'printed'); renderList();
   msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + (e.rowNum ? ' (ligne ' + e.rowNum + ')' : '') + '.' : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
 }
@@ -1598,17 +1662,18 @@ $('#bCancelMod').onclick = () => {
 };
 window.addEventListener('beforeunload', ev => { if (DB.list.some(x => x.printed && !x.copied) || (ST.pr && ST.state === 'edit')) { ev.preventDefault(); ev.returnValue = ''; } });
 function renderList() {
-  const nc = DB.list.filter(e => !e.copied).length;
+  const nc = DB.list.filter(e => !e.copied).length, LS1 = { clash: 'code déjà pris', miss: 'absent du WPS', late: '—', ok: '✓' };
   $('#listCount').textContent = DB.list.length ? DB.list.length + ' enregistrés · ' + nc + ' non copiés' : '';
-  /* newest first on screen (« Copier toutes les lignes » keeps the order of registration) */
-  $('#list').innerHTML = [...DB.list].reverse().map(e => `<tr${!e.copied ? ' class="nc"' : ''}><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${e.copied ? '✓' : '—'}</td><td style="white-space:nowrap"><button class="cp" data-code="${esc(e.code)}">Copier</button> <button class="mod" data-code="${esc(e.code)}">Modifier</button> <button class="del" data-code="${esc(e.code)}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
-  $('#bCopyAll').disabled = !DB.list.length; mini();
+  /* newest first on screen (« Copier les lignes qui manquent » keeps the order of registration) */
+  $('#list').innerHTML = [...DB.list].reverse().map(e => { const s = lineState(e); return `<tr${s === 'clash' ? ' class="bad"' : s !== 'ok' ? ' class="nc"' : ''}><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${LS1[s]}</td><td style="white-space:nowrap">${s === 'clash' ? `<button class="rc" data-code="${esc(e.code)}">Nouveau code</button>` : `<button class="cp" data-code="${esc(e.code)}">Copier</button> <button class="mod" data-code="${esc(e.code)}">Modifier</button>`} <button class="del" data-code="${esc(e.code)}">Supprimer</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
+  $('#bCopyAll').disabled = !todo().length; mini();
 }
 /* a line registered by mistake: it leaves the list and its code is freed. If it was the last code, « Nouveau » gives it again;
    the labels printed with it must be thrown away, and if the line was already pasted in the WPS it must be deleted there too */
 const onList = async e => {
+  const nw = e.target.closest('button.rc'); if (nw) { recode(nw.dataset.code); return; }
   const c = e.target.closest('button.cp');
-  if (c) { const ent = DB.list.find(x => x.code === c.dataset.code); if (ent && await copyText(lineOf(ent))) { ent.copied = true; ent.upd = new Date().toISOString(); saveAll(); if (ST.state === 'printed' && ST.cur === ent) setState('copied'); renderList(); msg('Ligne ' + ent.code + ' copiée : ' + pasteWhere(ent), 'ok'); } return; }
+  if (c) { const ent = DB.list.find(x => x.code === c.dataset.code); if (ent && await copyText(lineOf(ent))) { ent.copied = true; ent.upd = new Date().toISOString(); ST.x.miss.delete(ent.code); saveAll(); if (ST.state === 'printed' && ST.cur === ent) setState('copied'); renderList(); msg('Ligne ' + ent.code + ' copiée : ' + pasteWhere(ent), 'ok'); } return; }
   const md = e.target.closest('button.mod'); if (md) { startMod(md.dataset.code); return; }
   const b = e.target.closest('button.del'); if (!b) return;
   const code = b.dataset.code, ent = DB.list.find(x => x.code === code); if (!ent) return;
@@ -1687,11 +1752,14 @@ $('#fImei').addEventListener('blur', () => fieldStat());
 $('#fCar').addEventListener('change', () => { CARMAN = true; fieldStat(); });
 /* last parcels on the right: the 5 newest and every one not copied yet */
 function mini() {
-  const cur = ST.state === 'edit' && ST.pr ? ST.pr.e : null, L = [...DB.list].reverse(), late = L.filter(e => !e.copied && e !== cur).length;
-  const all = L.filter((e, i) => i < 5 || !e.copied), show = all.slice(0, 8), more = all.slice(8).filter(e => !e.copied).length;
-  $('#nLate').textContent = late ? late + (late > 1 ? ' pas copiés' : ' pas copié') : '';
-  setHtml($('#mini'), show.map(e => `<div class="mi${e.copied ? '' : ' nc'}"><b class="mono">${esc(e.code)}</b>` + (e === cur ? '<span>en cours</span>' : e.copied ? '<span>✓ copié</span>' : `<span>pas copié</span><button type="button" class="cp" data-code="${esc(e.code)}">Copier</button>`) + '</div>').join('')
-    + (more ? `<div class="mi nc"><span>+ ${more} pas copiés dans « Tout voir »</span></div>` : '') || '<div class="mut">Les colis enregistrés s’affichent ici.</div>');
+  const cur = ST.state === 'edit' && ST.pr ? ST.pr.e : null, L = [...DB.list].reverse(), S = new Map(L.map(e => [e, e === cur ? 'cur' : lineState(e)]));
+  const bad = L.filter(e => ['clash', 'miss'].includes(S.get(e))), late = L.filter(e => S.get(e) === 'late').length;   /* the ones to settle come first */
+  const all = [...bad.filter(e => S.get(e) === 'clash'), ...bad.filter(e => S.get(e) === 'miss'), ...L.filter((e, i) => !bad.includes(e) && (i < 5 || S.get(e) === 'late'))], show = all.slice(0, 8), more = all.slice(8).filter(e => S.get(e) !== 'ok').length;
+  $('#nLate').textContent = bad.length ? bad.length + late + ' à régler' : late ? late + (late > 1 ? ' pas copiés' : ' pas copié') : '';
+  $('#nLate').classList.toggle('bad', L.some(e => S.get(e) === 'clash')); $('#bCopyAll').disabled = !todo().length;
+  const T = { cur: ['', 'en cours'], ok: ['', '✓ copié'], late: [' nc', 'pas copié'], miss: [' nc', 'absent du WPS'], clash: [' bad', 'code déjà pris'] };
+  setHtml($('#mini'), show.map(e => { const s = S.get(e); return `<div class="mi${T[s][0]}"><b class="mono">${esc(e.code)}</b><span>${T[s][1]}</span>` + (s === 'clash' ? `<button type="button" class="rc" data-code="${esc(e.code)}">Nouveau code</button>` : s === 'late' || s === 'miss' ? `<button type="button" class="cp" data-code="${esc(e.code)}">Copier</button>` : '') + '</div>'; }).join('')
+    + (more ? `<div class="mi nc"><span>+ ${more} à régler dans « Tout voir »</span></div>` : '') || '<div class="mut">Les colis enregistrés s’affichent ici.</div>');
 }
 const allShow = v => { $('#allCard').hidden = !v; $('#bAll').textContent = v ? 'Fermer la liste' : 'Tout voir'; $('#bAll').setAttribute('aria-expanded', v); };
 $('#bAll').onclick = () => { const v = $('#allCard').hidden; allShow(v); if (v) $('#allCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
@@ -2991,6 +3059,8 @@ return {QRCode:R("index"),L:R("QRErrorCorrectLevel")};})();
 /* ---------- Français / 中文 : bouton en haut à droite, retenu sur ce PC. Traduit l'écran sans toucher aux données ni à l'Excel. ---------- */
 (function () {
 const D = {
+  // rien ne se perd (22/12/2026)
+  'Copier les lignes qui manquent': '复制缺少的行', 'Seulement les lignes pas encore copiées ou absentes du WPS': '只复制还没复制或 WPS 里没有的行', 'code déjà pris': '编码已被占用', 'absent du WPS': 'WPS 里没有', 'Nouveau code': '换新编码',
   // écran du 22/12/2026
   'Colis retour': '退货包裹', 'Sombre': '深色', 'Clair': '浅色', 'Réglages': '设置', 'détails': '详情', 'changer d’Excel': '换 Excel', 'Lecture de l’Excel…': '正在读取 Excel…', 'Dépose l’Excel du client': '把客户的 Excel 拖到这里', 'M6, DE24, A17… L’outil reconnaît le client et prépare le prochain code.': 'M6、DE24、A17… 软件会自动识别客户，并准备下一个编码。', 'Choisir l’Excel': '选择 Excel', 'Le colis': '包裹', 'Modèle (SKU)': '型号 (SKU)', 'Ou le n° de suivi s’il n’y en a pas': '没有的话填物流单号', 'changer le transporteur ou la date': '修改物流公司或日期', 'colis vide': '空包裹', 'Colis vide': '空包裹', 'Qu’est-ce qui ne va pas ?': '有什么问题？', 'Rien coché = rien à signaler': '不勾选 = 没有问题', 'Allumage, charge': '开机、充电', 'Compte, code': '账号、密码', 'Compte iCloud / Google': '有 ID（iCloud / Google）', 'Dos, châssis': '后盖、外壳', 'Pas le bon': '发错 / 未拆', 'Dalle cassée': '屏爆', 'Rayé': '屏幕划痕', 'Noir': '黑屏', 'Décollé': '屏幕脱胶', 'Rayée': '后玻璃划痕', 'Décollée': '后玻璃脱胶', 'Power HS': '开关键不工作', 'Power mou': '开关键无按压', 'Chercher un autre problème…': '搜索其他问题…', 'Aucun colis en cours': '没有正在登记的包裹', 'Nouveau colis': '新建包裹', 'Colis suivant': '下一个包裹', 'Copier pour le WPS': '复制到 WPS', 'Copier sans imprimer': '不打印，直接复制', 'Copier à nouveau': '再复制一次', 'Rempli': '已填写', 'Remplir': '填写', 'Imprimer': '打印', 'Sans étiquette': '没有标签', 'Ou scanne directement le n° de suivi du colis.': '也可以直接扫描包裹的物流单号。', 'Commence par scanner le n° de suivi.': '先扫描物流单号。', 'Il manque le n° de suivi.': '还缺物流单号。', 'Il manque le modèle (SKU).': '还缺型号 (SKU)。', 'IMEI vide : scanne-le si l’appareil en a un.': 'IMEI 是空的：设备有 IMEI 就请扫描。', 'Ensuite : « Copier pour le WPS », puis le colis suivant': '然后：“复制到 WPS”，再登记下一个包裹', 'Colle l’étiquette et vérifie l’appareil avant de copier.': '先贴标签、检查设备，再复制。', 'déjà enregistré': '已经登记过', 'format à vérifier': '请检查格式', 'à vérifier': '请检查', 'lu par le câble': '数据线读取', '15 chiffres': '15 位数字', 'trouvé avec l’IMEI': '按 IMEI 找到', 'connu dans l’Excel': 'Excel 里有', 'nouveau SKU': '新型号', 'pas celui de cet IMEI': '与这个 IMEI 不符', 'Derniers colis': '最近的包裹', 'Tout voir': '查看全部', 'Fermer la liste': '关闭列表', 'pas copié': '未复制', '✓ copié': '✓ 已复制', 'en cours': '进行中', 'Les colis enregistrés s’affichent ici.': '登记的包裹显示在这里。', 'Couleur': '颜色', 'Couleur de la commande déjà choisie : change-la si ce n’est pas la bonne.': '已按订单选好颜色：不对就改。', 'autre couleur que la commande': '颜色与订单不同', 'Retenus sur ce PC.': '本电脑会记住。', 'Wi-Fi': 'Wi-Fi', 'Samsung / Android': '三星 / 安卓',
   'Colis & appareil': '包裹与设备', '3uTools ouvert : passe la configuration dans 3uTools (« Skip Setup ») ou quitte-le près de l’horloge.': '3uTools 已打开：请在 3uTools 里跳过设置（「Skip Setup」），或者在时钟旁边的托盘里完全退出 3uTools。', 'État & défauts': '状态与问题', 'Réception': '签收信息',
@@ -3068,6 +3138,10 @@ const D = {
   'Badge ou carte sans contact': '门禁卡或非接触卡', 'Appuyer sur chaque bouton': '每个按键都按一下', 'Bouton silencieux': '静音键', 'Tiroir SIM : pastille pas rouge': 'SIM 卡托：防水标签不是红色'
 };
 const R = [
+  [/^(\d+) à régler$/, '$1 个待处理'], [/^\+ (\d+) à régler dans « Tout voir »$/, '还有 $1 个待处理，见“查看全部”'],
+  [/^Code déjà pris par un autre colis : (.+?)\. Clique « Nouveau code » dans la liste\./, '编码已被另一个包裹占用：$1。请在列表里点“换新编码”。'], [/Copié mais absent de cet Excel : (.+?)\. Vérifie dans le WPS, puis recopie\./, '已复制但这个 Excel 里没有：$1。请先在 WPS 里确认，再重新复制。'],
+  [/^Termine d’abord le colis en cours, puis donne un nouveau code à (\S+)\.$/, '请先完成正在登记的包裹，再给 $1 换新编码。'], [/^Donner le code (\S+) à ce colis \(avant : (\S+)\) et imprimer ses étiquettes \?\n\nJette les étiquettes \S+ de ce colis\.$/, '给这个包裹新编码 $1（原来：$2）并打印标签吗？\n\n请扔掉这个包裹的 $2 旧标签。'],
+  [/^Nouveau code (\S+) \(avant : (\S+)\)\. Colle les nouvelles étiquettes, puis clique « Copier pour le WPS »\.$/, '新编码 $1（原来：$2）。请贴上新标签，然后点“复制到 WPS”。'],
   [/^\+ (\d+) autres$/, '还有 $1 个'],
   // confirmations et messages qui restaient en français
   [/^Le code (\S+) n’a pas été imprimé\. L’abandonner \?$/, '编码 $1 还没打印。要放弃吗？'], [/^Le code (\S+) (est imprimé mais pas copié|n’a pas été imprimé)\. L’abandonner pour modifier (\S+) \?$/, (m, a, b, c) => `编码 ${a} ${/pas copié/.test(b) ? '已打印但还没复制' : '还没打印'}。要放弃它去修改 ${c} 吗？`],
