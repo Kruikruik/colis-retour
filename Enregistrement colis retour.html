@@ -99,12 +99,24 @@ input:disabled+.st{background:none;animation:none}
 .st.warn::before,.st.bad::before{content:"!";margin-right:6px;font-weight:700}
 @keyframes got{0%,35%{background:var(--ok-soft)}100%{background:var(--surface)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.links{display:flex;flex-wrap:wrap;gap:2px 20px;margin:10px 0 0 142px}
+.links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin:12px 0 0 142px}
+/* empty parcel: a real button, amber because it changes the whole line */
+#bEmpty{padding:9px 18px;background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+#bEmpty:hover:not(:disabled){background:var(--warn-soft);filter:brightness(.97)}
+#bEmpty:disabled{background:var(--surface)}
+#bEmpty.on{background:var(--warn);color:var(--surface)}
+#bEmpty.on::before{content:"✓ "}
 
 /* SKU list */
 .zht{color:var(--warn);font-style:normal;font-weight:600}
 #skuTr{margin-top:5px;font-size:13px}
 html[lang=zh-CN] .frOnly{display:none!important}
+html:not([lang=zh-CN]) .zhOnly{display:none!important}
+#cols{margin-bottom:4px}
+#cols button{font-size:13px;font-weight:500;padding:7px 12px}
+#cols button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
+#cols button.on::before{content:"✓ "}
+#sugg #sgMore{border-color:var(--line);color:var(--muted)}
 .ac{display:none;position:absolute;z-index:10;left:0;right:0;top:48px;background:var(--surface);border:1px solid var(--field);border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,.18);max-height:320px;overflow:auto;padding:4px}
 .ac div{padding:8px 10px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
 .ac div.on,.ac div:hover{background:var(--accent-soft)}
@@ -272,14 +284,15 @@ td.sku{white-space:normal}
         <div class="row"><label for="fImei">IMEI / SN</label><div class="acw"><input id="fImei" autocomplete="off" disabled placeholder="Ou le n° de suivi s’il n’y en a pas"><span id="sImei" class="st"></span></div></div>
         <div class="row"><label for="fSku">Modèle (SKU)</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><span id="sSku" class="st"></span><div id="ac" class="ac"></div><div id="skuTr" class="zht frOnly noi18n" style="display:none"></div></div></div>
         <div class="row" id="suggRow" style="display:none"><span></span><div id="sugg" class="seg"></div></div>
+        <div class="row" id="rowCol" hidden><span class="lb">Couleur</span><div><div id="cols" class="opts noi18n"></div><div class="mut">Couleur de la commande déjà choisie : change-la si ce n’est pas la bonne.</div></div></div>
         <div class="row" id="devRow" style="display:none"><span class="lb">Appareil branché</span><div id="dev" class="mut"></div></div>
         <div class="row" id="rowCar" hidden><label for="fCar">Transporteur</label><select id="fCar" disabled></select></div>
         <div class="row" id="rowDate" hidden><label for="fDate">Date de réception</label><input id="fDate" type="date" disabled></div>
         <div class="row" id="ordRow" style="display:none"><label for="fOrd">N° de commande</label><input id="fOrd" autocomplete="off" disabled placeholder="Rempli tout seul quand il est retrouvé"></div>
         <div class="links">
+          <button type="button" id="bEmpty" disabled title="Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)">Colis vide</button>
           <button type="button" id="lT2" class="lnk" aria-expanded="false" aria-controls="rowT2" disabled>2e n° DHL</button>
           <button type="button" id="lCar" class="lnk" aria-expanded="false" aria-controls="rowCar" disabled>changer le transporteur ou la date</button>
-          <button type="button" id="bEmpty" class="lnk" disabled title="Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)">colis vide</button>
         </div>
       </div>
 
@@ -700,6 +713,7 @@ function skuAlts(t) {
 }
 /* ---------- Chinese words in the SKU (colours, versions): French translation for the French colleagues ---------- */
 const ZHC = [
+  ['自然', 'Naturel', 'natural'], ['原色', 'Naturel', 'natural'], ['沙漠', 'Désert', 'desert'], ['浅蓝', 'Bleu clair', 'light blue'], ['表带', 'bracelet', 'band'], ['表盘', 'boîtier', 'case'], ['蜂窝版', 'cellulaire', 'cellular'], ['蜂窝', 'cellulaire', 'cellular'], ['手柄', 'manette', 'controller'],
   ['原色钛金属', 'Titane naturel', 'natural titanium'], ['白色钛金属', 'Titane blanc', 'white titanium'], ['黑色钛金属', 'Titane noir', 'black titanium'],
   ['蓝色钛金属', 'Titane bleu', 'blue titanium'], ['沙漠色钛金属', 'Titane désert', 'desert titanium'], ['钛银蓝', 'Titane bleu argent', 'titanium silverblue'],
   ['钛灰', 'Titane gris', 'titanium gray'], ['钛黑', 'Titane noir', 'titanium black'], ['钛银', 'Titane argent', 'titanium silver'], ['钛蓝', 'Titane bleu', 'titanium blue'],
@@ -1017,10 +1031,55 @@ function trkCommit(id, viaEnter) {
   $(id).addEventListener('change', () => trkCommit(id, false));
   $(id).addEventListener('input', () => { if (ST.trkDone && ST.trkDone.startsWith(id + '|')) ST.trkDone = ''; });
 });
+/* ---------- colour: always chosen by the person (asked on 22/12). The outside of a device does not always match the original order, so nothing is guessed from it ---------- */
+const COLW = {   /* colour words of the SKU keys (English, pinyin) → French, Chinese */
+  black: ['Noir', '黑色'], hei: ['Noir', '黑色'], white: ['Blanc', '白色'], bai: ['Blanc', '白色'], blue: ['Bleu', '蓝色'], lan: ['Bleu', '蓝色'], gray: ['Gris', '灰色'], hui: ['Gris', '灰色'], gold: ['Or', '金色'], jin: ['Or', '金色'],
+  silver: ['Argent', '银色'], yin: ['Argent', '银色'], green: ['Vert', '绿色'], lv: ['Vert', '绿色'], pink: ['Rose', '粉色'], fen: ['Rose', '粉色'], purple: ['Violet', '紫色'], zi: ['Violet', '紫色'], red: ['Rouge', '红色'], hong: ['Rouge', '红色'],
+  yellow: ['Jaune', '黄色'], orange: ['Orange', '橙色'], natural: ['Naturel', '原色'], '自然': ['Naturel', '原色'], desert: ['Désert', '沙漠色'], midnight: ['Minuit', '午夜色'], starlight: ['Lumière stellaire', '星光色'], graphite: ['Graphite', '石墨色'],
+  sierrablue: ['Bleu alpin', '远峰蓝'], alpinegreen: ['Vert alpin', '苍岭绿'], deeppurple: ['Violet intense', '暗紫色'], spaceblack: ['Noir sidéral', '深空黑'], spacegray: ['Gris sidéral', '深空灰'], ultramarine: ['Outremer', '群青色'], teal: ['Sarcelle', '深青色'],
+  lavender: ['Lavande', '薰衣草紫'], sage: ['Sauge', '鼠尾草绿'], mist: ['Brume', '雾色'], cream: ['Crème', '奶油色'], violet: ['Violet', '紫色'], lime: ['Citron vert', '青柠色'], navy: ['Bleu marine', '海军蓝'], coral: ['Corail', '珊瑚色'], mint: ['Menthe', '薄荷绿'],
+  beige: ['Beige', '米色'], obsidian: ['Obsidienne', '曜石黑'], hazel: ['Noisette', '榛子色'], porcelain: ['Porcelaine', '瓷白色'], iceblue: ['Bleu glacier', '冰蓝色'],
+  light: ['clair', '浅'], dark: ['foncé', '深'], deep: ['intense', '深'], sky: ['ciel', '天'], cosmic: ['cosmique', '宇宙'], pacific: ['Pacifique', '海'], cloud: ['nuage', '云'], icy: ['glacier', '冰'], jet: ['brillant', '亮'], phantom: ['fantôme', '幻影']
+};
+const COLA = { hei: 'black', bai: 'white', lan: 'blue', hui: 'gray', jin: 'gold', yin: 'silver', lv: 'green', fen: 'pink', zi: 'purple', hong: 'red', violet: 'purple', '自然': 'natural' };   /* same colour, other word */
+const colSplit = key => { const T = String(key || '').split(' ').filter(Boolean), c = [...new Set(T.filter(t => COLW[t]).map(t => COLA[t] || t))].sort(); return { base: T.filter(t => !COLW[t]).join(' '), col: c.join(' ').replace(/\bpink red\b/, 'pink') }; };   /* 粉红 = pink */
+/* one plain colour word: its name; two (watch + strap, « blue mist »…): the whole SKU, so nothing is ambiguous */
+const colLabel = (o, i) => COLW[o.col] ? COLW[o.col][i] : o.s;
+/* one SKU per colour first (the most used), the other spellings after */
+function colFirst(L) {
+  const seen = new Set(), a = [], b = [];
+  for (const s of L) { const c = colSplit(skuKey(s)).col; if (seen.has(c)) b.push(s); else { seen.add(c); a.push(s); } }
+  return [a, b];
+}
+/* the SKU found by itself (order of this IMEI or tracking number): same model, storage and version, in every colour of the Excel */
+function colIndex(x) {   /* base → colour → SKU, from the returns and from the orders; built once per Excel, the first time it is needed */
+  if (x.colIdx) return x.colIdx;
+  const all = new Map(x.skus.map(o => [o.s, [o.key, o.n * 1e3]]));
+  for (const e of x.idx.imei.values()) for (const [s, n] of e) { const a = all.get(s); if (a) a[1] += n; else all.set(s, [skuKey(s), n]); }
+  const M = x.colIdx = new Map();
+  for (const [s, [key, n]] of [...all].sort((a, b) => b[1][1] - a[1][1])) { const c = colSplit(key); if (!c.base || !c.col) continue; if (!M.has(c.base)) M.set(c.base, new Map()); const m = M.get(c.base); if (!m.has(c.col)) m.set(c.col, x.canon && x.canon.get(key) || s); }
+  return M;
+}
+function colOptions(sku) {
+  const me = colSplit(skuKey(sku)); if (!ST.x || !me.col || !me.base) return [];
+  return [...new Map([[me.col, sku], ...[...(colIndex(ST.x).get(me.base) || [])].filter(([c]) => c !== me.col)])].map(([col, s]) => ({ col, s }));
+}
+function colRow() {
+  const box = $('#cols'), v = $('#fSku').value.trim();
+  if (ST.colFor !== ST.auto) { ST.colFor = ST.auto; ST.colOpt = ST.auto ? colOptions(ST.auto) : []; }
+  const L = ST.colOpt || [], on = ST.state === 'edit' && !ST.mod && L.length > 1 && L.some(o => o.s === v);
+  $('#rowCol').hidden = !on; if (!on) return;
+  setHtml(box, L.map(o => `<button type="button" data-s="${esc(o.s)}" title="${esc(o.s)}" aria-pressed="${o.s === v}"${o.s === v ? ' class="on"' : ''}><span class="frOnly">${esc(colLabel(o, 0))}${!COLW[o.col] && zhWords(o.s) ? ` <em class="zht">(${esc(zhWords(o.s))})</em>` : ''}</span><span class="zhOnly">${esc(colLabel(o, 1))}</span></button>`).join(''));
+}
+$('#cols').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; $('#fSku').value = b.dataset.s; checkInfo(); setState('edit'); goNext(); });
+
 /* ---------- lookups: tracking → announced row / return label (order, SKU, IMEI); IMEI → SKUs of the orders sent ---------- */
-function showSugg(title, skus) {
+const sgBtn = s => { const g = zhWords(s); return `<button type="button" data-s="${esc(s)}">${esc(s)}${g ? ` <em class="zht frOnly noi18n">(${esc(g)})</em>` : ''}</button>`; };
+function showSugg(title, skus, byCol) {
   if (!skus.length) { $('#suggRow').style.display = 'none'; return; }
-  $('#sugg').innerHTML = `<span class="mut" style="align-self:center">${esc(title)} :</span>` + skus.map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+  const [a, b] = byCol ? colFirst(skus) : [skus, []];
+  $('#sugg').innerHTML = `<span class="mut" style="align-self:center">${esc(title)} :</span>` + a.map(sgBtn).join('') + (b.length ? `<button type="button" id="sgMore">+ ${b.length} autres</button>` : '') ;
+  if (b.length) $('#sgMore').onclick = () => { $('#sgMore').remove(); $('#sugg').insertAdjacentHTML('beforeend', b.map(sgBtn).join('')); };
   $('#suggRow').style.display = '';
 }
 $('#sugg').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; $('#fSku').value = b.dataset.s; $('#suggRow').style.display = 'none'; checkInfo(); setState('edit'); goNext(); });
@@ -1030,7 +1089,7 @@ function lookTrk() {
   if (t.length < 6) return;
   const pre = (x.pre.get(t) || [])[0];
   const fill = (sku, imei, ord, shop) => {
-    if (sku && !$('#fSku').value.trim()) $('#fSku').value = sku;
+    if (sku && !$('#fSku').value.trim()) $('#fSku').value = ST.auto = sku;
     if (imei && !$('#fImei').value.trim()) $('#fImei').value = imei;
     if (ord && !$('#fOrd').value.trim()) $('#fOrd').value = ord;
     if (shop) ST.extra.shop = shop;
@@ -1039,6 +1098,7 @@ function lookTrk() {
     ST.pre = pre;
     const g = k => mp[k] != null ? String(pre[mp[k]] ?? '').trim() : '';
     fill(g('sku'), /^[A-Za-z0-9]{8,20}$/.test(norm(g('imei'))) ? g('imei') : '', g('ord'), g('shop'));
+    if (g('sku')) ST.auto = '';   /* already written in the client's row: kept as it is */
     const o = g('ord') ? x.idx.ord.get(norm(g('ord'))) : null; if (o) fill(o.sku, o.imei, '', o.shop);
     return `Colis déjà annoncé dans l'Excel (ligne ${pre._r}) : sa ligne sera complétée.`;
   }
@@ -1052,7 +1112,7 @@ function lookImei() {
   /* the same SKU written two ways (« 17E » / « 17e ») counts once, written the way this company writes it most */
   const byKey = new Map(); for (const [s, n] of e) { const k = skuKey(s) || s.toLowerCase(), c = (x.canon && x.canon.get(k)) || s; byKey.set(c, (byKey.get(c) || 0) + n); }
   const skus = [...byKey].sort((a, b) => b[1] - a[1]).map(([s]) => s);
-  if (!$('#fSku').value.trim() && skus.length === 1) { $('#fSku').value = skus[0]; $('#suggRow').style.display = 'none'; const gr = skuKey(skus[0]).split(' ').find(t => t === 'p' || t === 'b'); return 'SKU repris de la commande de cet IMEI.' + (gr ? ` Grade ${gr.toUpperCase()} d’après la commande : vérifie que c’est bien marqué ${gr.toUpperCase()} sur la boîte.` : ''); }
+  if (!$('#fSku').value.trim() && skus.length === 1) { $('#fSku').value = ST.auto = skus[0]; $('#suggRow').style.display = 'none'; const gr = skuKey(skus[0]).split(' ').find(t => t === 'p' || t === 'b'); return 'SKU repris de la commande de cet IMEI.' + (gr ? ` Grade ${gr.toUpperCase()} d’après la commande : vérifie que c’est bien marqué ${gr.toUpperCase()} sur la boîte.` : ''); }
   if (!skus.includes($('#fSku').value.trim())) showSugg('SKU de cet IMEI dans l’Excel', skus); else $('#suggRow').style.display = 'none';
 }
 $('#fImei').addEventListener('input', () => { if (ST.state !== 'edit') return; const m = lookImei(); if (m) { checkInfo(m); setState('edit'); } });
@@ -1133,8 +1193,8 @@ function ipadSkus(d) {
     const wifiOnly = (has('wifi') || has('wlan') || /wi-?fi|wlan|无线局域网/.test(raw)) && !isCell;
     if ((cell && wifiOnly) || (!cell && isCell)) return null;
     const sure = !!(chips.length || years.length || gens.length), r = REG.find(has);
-    return { s: sk.s, n: (sure ? 4 : 0) + (r && r === reg ? 1 : 0) + (colLearnt(d) && has(colLearnt(d)) ? 2 : 0) };
-  }).filter(Boolean).sort((a, b) => b.n - a.n).slice(0, 12).map(x => x.s);
+    return { s: sk.s, n: (sure ? 4 : 0) + (r && r === reg ? 1 : 0) };
+  }).filter(Boolean).sort((a, b) => b.n - a.n).map(x => x.s);
 }
 const devModel = d => {
   if (IPH[d.productType]) return 'iPhone ' + IPH[d.productType];
@@ -1147,29 +1207,20 @@ const devGB = d => { const g = +d.disk / 1e9; return g > 0 ? ([16, 32, 64, 128, 
 const devRegion = d => { const r = String(d.regionInfo || '').toUpperCase().split('/')[0]; return { LL: 'LL', LZ: 'LL', CH: 'CN', J: '3J', B: 'UK', BZ: 'UK', NF: 'FR', FN: 'FR', ZD: 'FR', ZP: 'HK' }[r] || r; };
 const devLabel = d => [devModel(d), devGB(d) ? (devGB(d) >= 1024 ? devGB(d) / 1024 + ' To' : devGB(d) + ' Go') : '', devRegion(d)].filter(Boolean).join(' · ');
 /* SKUs of the Excel for this model + storage (+ region when the SKU says one); the colour is left to choose */
-const COLS = new Set(['black', 'white', 'blue', 'gray', 'gold', 'silver', 'green', 'pink', 'purple', 'red', 'yellow', 'orange', 'natural', 'desert', 'midnight', 'starlight', 'graphite', 'sierrablue', 'alpinegreen', 'deeppurple', 'spaceblack', 'spacegray', 'ultramarine', 'teal', 'lavender', 'sage', 'mist', 'cream', 'violet', 'lime', 'navy', 'coral', 'mint']);
-const CKEY = 'colisRetour.colors';
-let COLMAP = (() => { try { return JSON.parse(localStorage.getItem(CKEY)) || {}; } catch { return {}; } })();
-const colId = d => d && d.productType && (d.enclosure || d.color) ? `${d.productType}|${d.enclosure || ''}|${d.color || ''}` : null;
-const colLearnt = d => { const k = colId(d); return k ? COLMAP[k] || '' : ''; };
-function colLearn(e) {   /* after printing: this model + this colour number = the colour of the SKU chosen */
-  const d = DEV.last; if (!d || d.state !== 'pret' || DEV.used.get(d.udid) !== e.code) return;
-  const k = colId(d), c = skuKey(e.sku).split(' ').filter(t => COLS.has(t)); if (!k || c.length !== 1) return;
-  COLMAP[k] = c[0]; try { localStorage.setItem(CKEY, JSON.stringify(COLMAP)); } catch {}
-}
 function devSkus(d) {
   if (IPD[d.productType]) return ipadSkus(d);
   const t = IPH[d.productType]; if (!ST.x || !t) return [];
   const [num, ...v] = t.toLowerCase().split(' '), want = num === 'se' ? 'se' : v.join(''), gb = devGB(d), reg = devRegion(d).toLowerCase();
   const REG = ['ll', 'cn', '3j', 'fr', 'uk', 'hk', 'kh', 'eu', 'jp', 'us'];
   return ST.x.skus.filter(o => {
+    if (/redmi|xiaomi|poco|\bnote\b|小米|红米|三星/i.test(o.s)) return false;   /* « Redmi 13 » is not an iPhone 13 */
     const T = new Set(String(o.key || '').split(' ')), has = w => T.has(w);
     if (['ipad', 'macbook', 'watch', 'airpods', 'pencil', 'tab'].some(has) || !has(num === 'air' ? 'air' : num)) return false;
     if (gb && !has(gb >= 1024 ? gb / 1024 + 'tb' : gb + 'gb')) return false;
     const pm = has('promax'), pro = has('pro'), plus = has('plus'), mini = has('mini'), max = has('max');
     const ok = want === 'promax' ? pm : want === 'pro' ? pro && !pm : want === 'plus' ? plus : want === 'mini' ? mini : want === 'max' ? max || pm : want === 'se' ? true : !pm && !pro && !plus && !mini && !max;
     const r = REG.find(has); return ok && (!r || !reg || r === reg.toLowerCase());
-  }).map(o => ({ s: o.s, r: (!!reg && String(o.key).split(' ').includes(reg)) + 2 * (!!colLearnt(d) && String(o.key).split(' ').includes(colLearnt(d))) })).sort((a, b) => b.r - a.r).slice(0, 12).map(o => o.s);   /* learnt colour first, then same region */
+  }).map(o => ({ s: o.s, r: (!!reg && String(o.key).split(' ').includes(reg)) })).sort((a, b) => b.r - a.r).map(o => o.s);   /* same region first */
 }
 /* ---------- Android (Samsung, Pixel…) : Windows donne le modèle et le n° de série, pas l'IMEI (à scanner : *#06# ou la boîte) ---------- */
 const SM = { S931: 'S25', S936: 'S25+', S938: 'S25 Ultra', S937: 'S25 Edge', S731: 'S25 FE', S921: 'S24', S926: 'S24+', S928: 'S24 Ultra', S721: 'S24 FE', S911: 'S23', S916: 'S23+', S918: 'S23 Ultra', S711: 'S23 FE',
@@ -1211,7 +1262,7 @@ function andSkus(d) {
   /* a Galaxy Tab keeps the SKUs with « tab » (phones never do) */
   const skip = /^tab\b/.test(name) ? ['ipad', 'macbook', 'watch'] : ['ipad', 'macbook', 'watch', 'tab'];
   return ST.x.skus.filter(o => { const T = new Set(String(o.key || '').split(' ')); return !skip.some(x => T.has(x)) && test(x => T.has(x)) && (!gb || T.has(gk)); })
-    .map(o => ({ s: o.s, r: !!reg && String(o.key).split(' ').includes(reg) })).sort((a, b) => b.r - a.r).slice(0, 12).map(o => o.s);   /* same region first */
+    .map(o => ({ s: o.s, r: !!reg && String(o.key).split(' ').includes(reg) })).sort((a, b) => b.r - a.r).map(o => o.s);   /* same region first */
 }
 function devShow(d) {
   const row = $('#devRow'); row.style.display = d ? '' : 'none'; if (!d) return;
@@ -1232,7 +1283,7 @@ function devApply(d) {
   if (ST.state === 'edit' && d.state === 'android' && d.udid && !DEV.used.has(d.udid)) {   /* Android: only the SKUs of the model, the IMEI is scanned */
     DEV.used.set(d.udid, ST.cur.code); const notes = [];
     if (d.imei) { const cur = norm($('#fImei').value); if (!cur) { $('#fImei').value = d.imei; beep('ok'); notes.push('IMEI lu sur le téléphone branché.'); const m = lookImei(); if (m) notes.push(m); } else if (cur !== norm(d.imei)) notes.push(`Attention : l’IMEI tapé (${cur}) n’est pas celui du téléphone branché (${d.imei}).`); }
-    if (!$('#fSku').value.trim()) { const L = andSkus(d), lab = andModel(d) + (andGB(d) ? ' ' + andGB(d) + ' Go' : ''); if (L.length) showSugg(`SKU pour ce ${lab} (choisis ${andGB(d) ? 'la couleur' : 'stockage et couleur'})`, L); else notes.push(`Aucun SKU « ${lab} » dans l’Excel : tape-le (Nouveau SKU).`); }
+    if (!$('#fSku').value.trim()) { const L = andSkus(d), lab = andModel(d) + (andGB(d) ? ' ' + andGB(d) + ' Go' : ''); if (L.length) showSugg(`SKU pour ce ${lab} (choisis ${andGB(d) ? 'la couleur' : 'stockage et couleur'})`, L, true); else notes.push(`Aucun SKU « ${lab} » dans l’Excel : tape-le (Nouveau SKU).`); }
     if (notes.length) { checkInfo(notes.join(' ')); setState('edit'); }
     return;
   }
@@ -1246,9 +1297,8 @@ function devApply(d) {
   else if (![d.imei, d.imei2, d.sn].map(norm).includes(cur)) notes.push(`Attention : l’IMEI tapé (${cur}) n’est pas celui de l’appareil branché (${id}).`);
   if (d.fmip === true && !SEG.idl) { SEG.idl = '有id'; notes.push('« Localiser » est activé : ID coché.'); }
   if (!$('#fSku').value.trim()) {
-    const L = devSkus(d), col = colLearnt(d), withCol = col ? L.filter(s => skuKey(s).split(' ').includes(col)) : [];
-    if (withCol.length === 1) { $('#fSku').value = withCol[0]; notes.push(`SKU choisi d’après la couleur de l’appareil (${col}, reconnue sur ce PC) : vérifie-le.`); }
-    else if (L.length) showSugg(`SKU pour cet ${devLabel(d)} (${col ? 'couleur probable : ' + col + ', en premier' : 'choisis la couleur'})`, L);
+    const L = devSkus(d);
+    if (L.length) showSugg(`SKU pour cet ${devLabel(d)} (choisis la couleur)`, L, true);
     else if (IPH[d.productType] || IPD[d.productType]) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`);
   }
   beep(d.fmip === true ? 'bad' : 'ok');
@@ -1333,7 +1383,7 @@ $('#bNew').onclick = () => {
   const code = nextCode(); if (!code) return msg('Je n’arrive pas à calculer le code suivant.', 'err');
   ST.mod = null;
   ST.cur = { code };
-  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); CARAUTO = CARMAN = false; ST.warn = []; FOLD.t2 = FOLD.car = false; $('#fDate').value = today();
+  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); CARAUTO = CARMAN = false; ST.warn = []; ST.auto = ''; FOLD.t2 = FOLD.car = false; $('#fDate').value = today();
   msg(''); setState('edit'); const ce = $('#code'); ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); $('#fTrk').focus();
   if (DEV.last) devApply(DEV.last);   /* a device already plugged in: read now, not at the next tick */
 };
@@ -1476,7 +1526,6 @@ $('#bValid').onclick = async () => {
   ST.cur = e; ST.last = e;
   /* the line is copied first, while the click still counts (after a print window the browser may refuse the clipboard) */
   const copied = await copyText(lineOf(e)); if (copied) { e.copied = true; e.upd = new Date().toISOString(); } saveAll();
-  colLearn(e);
   if (again) printLabel(e);
   setState(copied ? 'copied' : 'printed'); renderList(); setTimeout(() => { if (ST.state !== 'edit') $('#bNew').focus({ preventScroll: true }); }, 300);
   msg((copied ? code + ' copié : ' + pasteWhere(e) : code + ' est enregistré mais pas encore copié. Clique « Copier pour le WPS ».')
@@ -1527,7 +1576,7 @@ function startMod(code) {
   ST.pr = null;
   if (ST.cur && ST.cur.code && !ST.mod && !DB.list.some(e => e.code === ST.cur.code)) devFree(ST.cur.code);
   ST.mod = ent; ST.cur = ent; ST.pre = null; ST.trkDone = ''; ST.extra = { shop: ent.shop }; ST.note = '';
-  $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); CARAUTO = false; CARMAN = true; ST.warn = []; FOLD.t2 = FOLD.car = false; $('#fDate').value = ent.date || today();
+  $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); CARAUTO = false; CARMAN = true; ST.warn = []; ST.auto = ''; FOLD.t2 = FOLD.car = false; $('#fDate').value = ent.date || today();
   SEG.idl = ent.idl || ''; SEG.pw = ent.pw || ''; SEG.dp = (ent.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
   setState('edit'); msg('Modification de ' + code + ' : change ce qu’il faut puis « Enregistrer la modification ». Pas de nouveau code ni de nouvelles étiquettes.', 'ok');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1605,7 +1654,7 @@ function ui() {
   const t2 = FOLD.t2 || !!$('#fTrk2').value.trim() || (edit && !!ST.trkDone && x.map.trk2 != null && DHLT.test(norm(t)));
   $('#rowT2').hidden = !t2; $('#rowCar').hidden = $('#rowDate').hidden = !FOLD.car;
   $('#lT2').disabled = $('#lCar').disabled = !edit; $('#lT2').setAttribute('aria-expanded', t2); $('#lCar').setAttribute('aria-expanded', FOLD.car);
-  fieldStat(); mini();
+  fieldStat(); colRow(); mini();
 }
 /* the short word at the end of each box; the full sentence stays in the message under the blue button */
 const CARN = { dhl: 'DHL', ups: 'UPS', gls: 'GLS', dpd: 'DPD' };
@@ -1628,6 +1677,7 @@ function fieldStat() {
     if (/^空包裹/.test(sk)) put('#sSku', 'ok', 'colis vide');
     else if (same) put('#sSku', 'ok', sent ? 'expédié le ' + sent.split('-').reverse().slice(0, 2).join('/') : 'trouvé avec l’IMEI');
     else if ($('#ac').style.display === 'block') put('#sSku');
+    else if (e && [...e.keys()].some(s => colSplit(skuKey(s)).base === colSplit(key).base)) put('#sSku', 'warn', 'autre couleur que la commande');
     else if (e) put('#sSku', 'warn', 'pas celui de cet IMEI');
     else if (x.canon.has(key)) put('#sSku', 'ok', 'connu dans l’Excel'); else put('#sSku', 'warn', 'nouveau SKU');
   }
@@ -2942,7 +2992,7 @@ return {QRCode:R("index"),L:R("QRErrorCorrectLevel")};})();
 (function () {
 const D = {
   // écran du 22/12/2026
-  'Colis retour': '退货包裹', 'Sombre': '深色', 'Clair': '浅色', 'Réglages': '设置', 'détails': '详情', 'changer d’Excel': '换 Excel', 'Lecture de l’Excel…': '正在读取 Excel…', 'Dépose l’Excel du client': '把客户的 Excel 拖到这里', 'M6, DE24, A17… L’outil reconnaît le client et prépare le prochain code.': 'M6、DE24、A17… 软件会自动识别客户，并准备下一个编码。', 'Choisir l’Excel': '选择 Excel', 'Le colis': '包裹', 'Modèle (SKU)': '型号 (SKU)', 'Ou le n° de suivi s’il n’y en a pas': '没有的话填物流单号', 'changer le transporteur ou la date': '修改物流公司或日期', 'colis vide': '空包裹', 'Qu’est-ce qui ne va pas ?': '有什么问题？', 'Rien coché = rien à signaler': '不勾选 = 没有问题', 'Allumage, charge': '开机、充电', 'Compte, code': '账号、密码', 'Compte iCloud / Google': '有 ID（iCloud / Google）', 'Dos, châssis': '后盖、外壳', 'Pas le bon': '发错 / 未拆', 'Dalle cassée': '屏爆', 'Rayé': '屏幕划痕', 'Noir': '黑屏', 'Décollé': '屏幕脱胶', 'Rayée': '后玻璃划痕', 'Décollée': '后玻璃脱胶', 'Power HS': '开关键不工作', 'Power mou': '开关键无按压', 'Chercher un autre problème…': '搜索其他问题…', 'Aucun colis en cours': '没有正在登记的包裹', 'Nouveau colis': '新建包裹', 'Colis suivant': '下一个包裹', 'Copier pour le WPS': '复制到 WPS', 'Copier sans imprimer': '不打印，直接复制', 'Copier à nouveau': '再复制一次', 'Rempli': '已填写', 'Remplir': '填写', 'Imprimer': '打印', 'Sans étiquette': '没有标签', 'Ou scanne directement le n° de suivi du colis.': '也可以直接扫描包裹的物流单号。', 'Commence par scanner le n° de suivi.': '先扫描物流单号。', 'Il manque le n° de suivi.': '还缺物流单号。', 'Il manque le modèle (SKU).': '还缺型号 (SKU)。', 'IMEI vide : scanne-le si l’appareil en a un.': 'IMEI 是空的：设备有 IMEI 就请扫描。', 'Ensuite : « Copier pour le WPS », puis le colis suivant': '然后：“复制到 WPS”，再登记下一个包裹', 'Colle l’étiquette et vérifie l’appareil avant de copier.': '先贴标签、检查设备，再复制。', 'déjà enregistré': '已经登记过', 'format à vérifier': '请检查格式', 'à vérifier': '请检查', 'lu par le câble': '数据线读取', '15 chiffres': '15 位数字', 'trouvé avec l’IMEI': '按 IMEI 找到', 'connu dans l’Excel': 'Excel 里有', 'nouveau SKU': '新型号', 'pas celui de cet IMEI': '与这个 IMEI 不符', 'Derniers colis': '最近的包裹', 'Tout voir': '查看全部', 'Fermer la liste': '关闭列表', 'pas copié': '未复制', '✓ copié': '✓ 已复制', 'en cours': '进行中', 'Les colis enregistrés s’affichent ici.': '登记的包裹显示在这里。', 'Retenus sur ce PC.': '本电脑会记住。', 'Wi-Fi': 'Wi-Fi', 'Samsung / Android': '三星 / 安卓',
+  'Colis retour': '退货包裹', 'Sombre': '深色', 'Clair': '浅色', 'Réglages': '设置', 'détails': '详情', 'changer d’Excel': '换 Excel', 'Lecture de l’Excel…': '正在读取 Excel…', 'Dépose l’Excel du client': '把客户的 Excel 拖到这里', 'M6, DE24, A17… L’outil reconnaît le client et prépare le prochain code.': 'M6、DE24、A17… 软件会自动识别客户，并准备下一个编码。', 'Choisir l’Excel': '选择 Excel', 'Le colis': '包裹', 'Modèle (SKU)': '型号 (SKU)', 'Ou le n° de suivi s’il n’y en a pas': '没有的话填物流单号', 'changer le transporteur ou la date': '修改物流公司或日期', 'colis vide': '空包裹', 'Colis vide': '空包裹', 'Qu’est-ce qui ne va pas ?': '有什么问题？', 'Rien coché = rien à signaler': '不勾选 = 没有问题', 'Allumage, charge': '开机、充电', 'Compte, code': '账号、密码', 'Compte iCloud / Google': '有 ID（iCloud / Google）', 'Dos, châssis': '后盖、外壳', 'Pas le bon': '发错 / 未拆', 'Dalle cassée': '屏爆', 'Rayé': '屏幕划痕', 'Noir': '黑屏', 'Décollé': '屏幕脱胶', 'Rayée': '后玻璃划痕', 'Décollée': '后玻璃脱胶', 'Power HS': '开关键不工作', 'Power mou': '开关键无按压', 'Chercher un autre problème…': '搜索其他问题…', 'Aucun colis en cours': '没有正在登记的包裹', 'Nouveau colis': '新建包裹', 'Colis suivant': '下一个包裹', 'Copier pour le WPS': '复制到 WPS', 'Copier sans imprimer': '不打印，直接复制', 'Copier à nouveau': '再复制一次', 'Rempli': '已填写', 'Remplir': '填写', 'Imprimer': '打印', 'Sans étiquette': '没有标签', 'Ou scanne directement le n° de suivi du colis.': '也可以直接扫描包裹的物流单号。', 'Commence par scanner le n° de suivi.': '先扫描物流单号。', 'Il manque le n° de suivi.': '还缺物流单号。', 'Il manque le modèle (SKU).': '还缺型号 (SKU)。', 'IMEI vide : scanne-le si l’appareil en a un.': 'IMEI 是空的：设备有 IMEI 就请扫描。', 'Ensuite : « Copier pour le WPS », puis le colis suivant': '然后：“复制到 WPS”，再登记下一个包裹', 'Colle l’étiquette et vérifie l’appareil avant de copier.': '先贴标签、检查设备，再复制。', 'déjà enregistré': '已经登记过', 'format à vérifier': '请检查格式', 'à vérifier': '请检查', 'lu par le câble': '数据线读取', '15 chiffres': '15 位数字', 'trouvé avec l’IMEI': '按 IMEI 找到', 'connu dans l’Excel': 'Excel 里有', 'nouveau SKU': '新型号', 'pas celui de cet IMEI': '与这个 IMEI 不符', 'Derniers colis': '最近的包裹', 'Tout voir': '查看全部', 'Fermer la liste': '关闭列表', 'pas copié': '未复制', '✓ copié': '✓ 已复制', 'en cours': '进行中', 'Les colis enregistrés s’affichent ici.': '登记的包裹显示在这里。', 'Couleur': '颜色', 'Couleur de la commande déjà choisie : change-la si ce n’est pas la bonne.': '已按订单选好颜色：不对就改。', 'autre couleur que la commande': '颜色与订单不同', 'Retenus sur ce PC.': '本电脑会记住。', 'Wi-Fi': 'Wi-Fi', 'Samsung / Android': '三星 / 安卓',
   'Colis & appareil': '包裹与设备', '3uTools ouvert : passe la configuration dans 3uTools (« Skip Setup ») ou quitte-le près de l’horloge.': '3uTools 已打开：请在 3uTools 里跳过设置（「Skip Setup」），或者在时钟旁边的托盘里完全退出 3uTools。', 'État & défauts': '状态与问题', 'Réception': '签收信息',
   'Autres problèmes': '其他问题', 'Enlever': '去掉',
   'Flip / Fold : grand écran (intérieur)': 'Flip / Fold：大屏不显示', 'Flip / Fold : petit écran (extérieur)': 'Flip / Fold：小屏不显示',
@@ -3018,6 +3068,7 @@ const D = {
   'Badge ou carte sans contact': '门禁卡或非接触卡', 'Appuyer sur chaque bouton': '每个按键都按一下', 'Bouton silencieux': '静音键', 'Tiroir SIM : pastille pas rouge': 'SIM 卡托：防水标签不是红色'
 };
 const R = [
+  [/^\+ (\d+) autres$/, '还有 $1 个'],
   // confirmations et messages qui restaient en français
   [/^Le code (\S+) n’a pas été imprimé\. L’abandonner \?$/, '编码 $1 还没打印。要放弃吗？'], [/^Le code (\S+) (est imprimé mais pas copié|n’a pas été imprimé)\. L’abandonner pour modifier (\S+) \?$/, (m, a, b, c) => `编码 ${a} ${/pas copié/.test(b) ? '已打印但还没复制' : '还没打印'}。要放弃它去修改 ${c} 吗？`],
   [/^La ligne de (\S+) n’a pas été copiée\. Continuer quand même \?$/, '$1 这一行还没复制。仍然继续吗？'], [/^Réimprimer l’étiquette (\S+) \(même code, même appareil\) \?$/, '重新打印 $1 的标签吗（同一编码、同一设备）？'],
