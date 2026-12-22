@@ -863,7 +863,7 @@ function idFor(e) {
   return '无id';
 }
 function segRender() {
-  document.querySelectorAll('.seg').forEach(g => {
+  document.querySelectorAll('.seg[data-f]').forEach(g => {
     const f = g.dataset.f; g.classList.toggle('off', ST.state !== 'edit');
     g.querySelectorAll('button').forEach(b => b.classList.toggle('on', f === 'dp' ? SEG.dp.includes(b.dataset.v) : SEG[f] === b.dataset.v));
   });  /* the problems chosen in « Autres problèmes » (not one of the buttons) shown as chips, × to remove */
@@ -901,8 +901,8 @@ $('#dpFind').addEventListener('input', dpFind);
 $('#dpFind').addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('#dpFind').value = ''; dpFind(); }
   if (e.key !== 'Enter' || e.ctrlKey) return; e.preventDefault();
-  /* a barcode scanned here by mistake: not a problem, emptied and said */
-  if (/^[A-Z0-9]*\d{8,}[A-Z0-9]*$/i.test($('#dpFind').value.trim())) { $('#dpFind').value = ''; dpFind(); msg('Code-barres scanné dans la recherche des problèmes : rescanne-le dans la bonne case.', 'warn'); return focusNext(); }
+  /* a barcode scanned here by mistake: not a problem, it goes to its own box */
+  if (/^[A-Z0-9]*\d{8,}[A-Z0-9]*$/i.test($('#dpFind').value.trim())) { const v = $('#dpFind').value; $('#dpFind').value = ''; dpFind(); return routeScan(v); }
   const b = $('#dpRes button'); if (b) dpDone(b.dataset.pick);
 });
 $('#dpRes').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) dpDone(b.dataset.pick); });
@@ -925,15 +925,65 @@ $('#bEmpty').addEventListener('click', () => {
   focusNext();
 });
 $('#dpChips').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b || ST.state !== 'edit') return; const v = b.dataset.rm; if (SEG.pw === v) SEG.pw = ''; if (SEG.idl === v) SEG.idl = ''; SEG.dp = SEG.dp.filter(x => x !== v); segRender(); });
-document.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => {
+document.querySelectorAll('.seg[data-f]').forEach(g => g.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || ST.state !== 'edit') return; const f = g.dataset.f, v = b.dataset.v;
   if (f === 'dp') SEG.dp = SEG.dp.includes(v) ? SEG.dp.filter(x => x !== v) : [...SEG.dp, v]; else SEG[f] = SEG[f] === v ? '' : v;
   segRender();
+  if (e.detail) goNext();   /* clicked with the mouse: Enter afterwards must not untick this problem */
 }));
 /* ---------- form ---------- */
 /* order: tracking → SKU → IMEI; Enter (or a scanner) goes to the next field */
 /* after a scan, the cursor goes to the first empty box (SKU, then IMEI), or to « Imprimer » when everything is there */
 const focusNext = window.focusNext = () => { const k = ['#fSku', '#fImei'].find(k => !$(k).value.trim()); if (k) $(k).focus({ preventScroll: true }); else if (!$('#bValid').disabled && ST.pr && ST.cur && ST.pr.code === ST.cur.code) $('#bValid').focus({ preventScroll: true }); else if (!$('#bPrint').disabled) $('#bPrint').focus({ preventScroll: true }); else if (!$('#bValid').disabled) $('#bValid').focus({ preventScroll: true }); else $('#fSku').focus({ preventScroll: true }); };
+/* same, but an empty tracking number comes first */
+const goNext = () => !$('#fTrk').value.trim() ? $('#fTrk').focus({ preventScroll: true }) : focusNext();
+/* ---------- barcode scanned while the cursor is not in a text box (on a problem button, a list, « Nouveau »…) ----------
+   a scanner types very fast and ends with Enter: the number goes to its own box, and Enter does not press the button.
+   A box already filled is never replaced */
+const SCAN = { buf: '', t: 0, el: null, val: '' };
+const isText = el => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|password|search)$/.test(el.type)));
+const IMEI15 = /^(0[01]|3[3-6]|86|9[6-9])\d{13}$/;   /* tracking numbers of 15 digits start with 04, 10, 16, 87, 88 in the Excels */
+const TRKSURE = t => /^J{1,2}D\d{16,19}$/.test(t) || /^\d{10}$/.test(t) || /^1Z[A-Z0-9]{16}$/.test(t) || /^[A-Z]{2}\d{9}[A-Z]{2}$/.test(t) || /^\d[A-Z]\d{11}$/.test(t);
+window.addEventListener('keydown', e => {
+  const el = document.activeElement;
+  /* an IMEI scanned in a tracking box, or a tracking number in the SKU box: sent to its own box */
+  if (e.key === 'Enter' && !e.ctrlKey && ST.x && ST.state === 'edit' && el && (((el.id === 'fTrk' || el.id === 'fTrk2') && IMEI15.test(norm(el.value))) || (el.id === 'fSku' && TRKSURE(norm(el.value))))) {
+    const v = el.value; e.preventDefault(); e.stopImmediatePropagation(); el.value = ''; $('#ac').style.display = 'none'; ST.trkDone = ''; if (el.id === 'fTrk') carFromTrk(); setState('edit'); return routeScan(v);
+  }
+  if (!ST.x || isText(el) || e.ctrlKey || e.altKey || e.metaKey || e.repeat) { SCAN.buf = ''; return; }
+  if (e.timeStamp - SCAN.t > 120) SCAN.buf = '';
+  if (e.key.length === 1) {
+    if (!SCAN.buf) { if (e.key === ' ') return; SCAN.el = el; SCAN.val = el && el.tagName === 'INPUT' ? el.value : null; }
+    SCAN.buf += e.key; SCAN.t = e.timeStamp;
+    /* on a closed list, letters would choose another line (another problem, another carrier) */
+    if (e.key === ' ' || (el && el.tagName === 'SELECT')) e.preventDefault();
+  } else if ((e.key === 'Enter' || e.key === 'Tab') && SCAN.buf.length >= 8) {
+    const v = SCAN.buf; SCAN.buf = ''; e.preventDefault(); e.stopImmediatePropagation();
+    /* date or number box: what the scanner typed in it is taken back */
+    if (SCAN.val !== null && SCAN.el.value !== SCAN.val) { SCAN.el.value = SCAN.val; SCAN.el.dispatchEvent(new Event('input', { bubbles: true })); }
+    routeScan(v);
+  }
+}, true);
+function routeScan(raw) {
+  raw = String(raw).trim(); const t = norm(raw); if (!t || !ST.x) return;
+  if (ST.state !== 'edit') { if ($('#bNew').disabled) return; $('#bNew').click(); if (ST.state !== 'edit') return; }   /* next parcel: scanned without clicking « Nouveau » */
+  const x = ST.x, full = k => !!$(k).value.trim();
+  const dhl = /^J{1,2}D\d{16,19}$/.test(t) || /^\d{10}$/.test(t);
+  const isImei = IMEI15.test(t) || x.idx.imei.has(t);
+  const sure = x.pre.has(t) || x.idx.trk.has(t) || TRKSURE(t) || /\+/.test(t) || /^\(?2L/.test(t);
+  const like = sure || (x.trkShape.get(trkShape(t)) || 0) >= 3;
+  let id = '#fImei';
+  if (!isImei) {
+    if (!full('#fTrk')) id = '#fTrk';
+    else if (dhl && x.map.trk2 != null && !full('#fTrk2') && norm($('#fTrk').value) !== t && /^(J{1,2}D\d{16,19}|\d{10})$/.test(norm($('#fTrk').value))) id = '#fTrk2';
+    else if (sure || (like && full('#fImei'))) id = '#fTrk';
+  }
+  const el = $(id), cur = norm(el.value), name = id === '#fImei' ? 'IMEI / SN' : id === '#fTrk' ? 'N° de suivi' : '2e n° DHL';
+  if (cur === t) { msg(`Scan « ${raw} » : déjà dans la case « ${name} ».`, 'ok'); return goNext(); }
+  if (cur) { msg(`Scan « ${raw} » pas enregistré : la case « ${name} » contient déjà ${cur}. Efface-la d’abord si tu veux la remplacer.`, 'warn'); return beep('bad'); }
+  el.value = raw;
+  if (id === '#fImei') { el.dispatchEvent(new Event('input')); goNext(); } else trkCommit(id, true);
+}
 $('#fImei').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setTimeout(focusNext, 0); } });
 /* F2 = Nouveau, Ctrl+Entrée = Imprimer, puis Valider une fois l’étiquette imprimée */
 document.addEventListener('keydown', e => {
@@ -1049,7 +1099,7 @@ function showSugg(title, skus) {
   $('#sugg').innerHTML = `<span class="mut" style="align-self:center">${esc(title)} :</span>` + skus.map(s => `<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('');
   $('#suggRow').style.display = '';
 }
-$('#sugg').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; $('#fSku').value = b.dataset.s; $('#suggRow').style.display = 'none'; checkInfo(); setState('edit'); });
+$('#sugg').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; $('#fSku').value = b.dataset.s; $('#suggRow').style.display = 'none'; checkInfo(); setState('edit'); goNext(); });
 function lookTrk() {
   const x = ST.x; if (!x) return; const t = norm($('#fTrk').value), mp = x.map;
   ST.pre = null; ST.extra = {}; ST.note = '';
@@ -1335,7 +1385,8 @@ async function devPoll() {
     for (const k of [...DEV.used.keys()]) if (k !== d.udid) DEV.used.delete(k);   /* unplugged: plugging it again fills again */
     devApply(d);
   }
-  setTimeout(devPoll, d ? 1500 : 5000);
+  /* form open and no IMEI yet: the plugged device is asked for more often */
+  setTimeout(devPoll, !d ? 5000 : ST.state === 'edit' && !$('#fImei').value.trim() ? 600 : 1500);
 }
 devPoll();
 function fillCars(extra) {
@@ -2887,7 +2938,7 @@ const D = {
   'Cas spécial': '特殊情况', 'Colis vide · 空包裹': '空包裹', 'Mauvais modèle': '发错型号', 'Annuler la modification': '取消修改', 'Fermer': '关闭', 'Neuf, jamais ouvert': '未拆封', '未拆封 : téléphone neuf, boîte jamais ouverte (scanne l’IMEI sur la boîte)': '未拆封：全新未开封（扫描盒子上的 IMEI）', 'Mauvaise couleur': '发错颜色',
   'Colis reçu sans appareil : SKU = 空包裹 (garde le SKU attendu entre parenthèses)': '收到空包裹：型号 = 空包裹（括号里保留应收型号）',
   'Allumage': '开机', 'Ne s\'allume pas': '不开机', 'Charge': '充电', 'Ne charge pas': '不充电', 'Redémarrage': '重启', 'Redémarre tout seul': '重启', 'Activation impossible': '无法激活', 'Pas de réseau (baseband)': '无基带',
-  'Apparence': '外观', 'Bloqué sur la pomme': '白苹果', 'Activation / ID': '激活 / ID', 'Port de charge tordu': '尾插变形', 'Tactile ne marche pas': '屏幕无触摸', 'Grand écran : tactile HS': '大屏无触摸', 'Volume + HS': '音量上键不工作', 'Volume + mou': '音量上键无按压', 'Volume − HS': '音量下键不工作', 'Volume − mou': '音量下键无按压', 'Se vérifie en éteignant le téléphone': '关机时检查', 'Écran': '屏幕', 'Flip / Fold': 'Flip / Fold 折叠屏', 'Dos / châssis': '后盖 / 外壳', 'Bouton power mou': '开关键无按压', 'Dalle cassée (taches noires)': '屏爆', 'Écran décollé': '屏幕脱胶', 'Grand écran noir': '大屏不显示', 'Petit écran noir': '小屏不显示', 'Grand écran : dalle cassée': '大屏屏爆', 'Grand écran rayé': '大屏划痕', 'Petit écran rayé': '小屏划痕', 'Vitre arrière décollée': '后玻璃脱胶', 'Batterie gonflée': '电池鼓包', 'Marques de chute': '摔痕', 'Code-barres scanné dans la recherche des problèmes : rescanne-le dans la bonne case.': '条形码扫到了问题搜索框里：请在正确的框里重新扫。', 'Écran rayé': '屏幕划痕', 'Vitre arrière rayée': '后玻璃划痕', 'ID (iCloud / Google)': 'ID（iCloud / Google）', 'Code écran': '密码', 'Vitre avant fissurée': '屏幕碎', 'Écran HS': '屏幕坏', 'Vitre arrière fissurée': '后玻璃碎', 'Châssis rayé': '壳花',
+  'Apparence': '外观', 'Bloqué sur la pomme': '白苹果', 'Activation / ID': '激活 / ID', 'Port de charge tordu': '尾插变形', 'Tactile ne marche pas': '屏幕无触摸', 'Grand écran : tactile HS': '大屏无触摸', 'Volume + HS': '音量上键不工作', 'Volume + mou': '音量上键无按压', 'Volume − HS': '音量下键不工作', 'Volume − mou': '音量下键无按压', 'Se vérifie en éteignant le téléphone': '关机时检查', 'Écran': '屏幕', 'Flip / Fold': 'Flip / Fold 折叠屏', 'Dos / châssis': '后盖 / 外壳', 'Bouton power mou': '开关键无按压', 'Dalle cassée (taches noires)': '屏爆', 'Écran décollé': '屏幕脱胶', 'Grand écran noir': '大屏不显示', 'Petit écran noir': '小屏不显示', 'Grand écran : dalle cassée': '大屏屏爆', 'Grand écran rayé': '大屏划痕', 'Petit écran rayé': '小屏划痕', 'Vitre arrière décollée': '后玻璃脱胶', 'Batterie gonflée': '电池鼓包', 'Marques de chute': '摔痕', 'Écran rayé': '屏幕划痕', 'Vitre arrière rayée': '后玻璃划痕', 'ID (iCloud / Google)': 'ID（iCloud / Google）', 'Code écran': '密码', 'Vitre avant fissurée': '屏幕碎', 'Écran HS': '屏幕坏', 'Vitre arrière fissurée': '后玻璃碎', 'Châssis rayé': '壳花',
   'Transporteur': '物流公司', 'Date de réception': '签收日期', 'Imprimer l\'étiquette': '打印标签', 'Imprimer l’étiquette': '打印标签', 'Enregistrer la modification': '保存修改',
   'Copier la ligne pour le WPS': '复制这一行到 WPS', 'Réimprimer la dernière': '重新打印上一张', 'Réimprime la dernière étiquette, même code': '重新打印上一张标签，编码不变',
   '1. Infos': '1. 信息', '2. Étiquette imprimée': '2. 已打印标签', '3. Ligne copiée': '3. 已复制这一行',
@@ -2939,6 +2990,8 @@ const D = {
   'Badge ou carte sans contact': '门禁卡或非接触卡', 'Appuyer sur chaque bouton': '每个按键都按一下', 'Bouton silencieux': '静音键', 'Tiroir SIM : pastille pas rouge': 'SIM 卡托：防水标签不是红色'
 };
 const R = [
+  [/^Scan « (.+?) » : déjà dans la case « (.+?) »\.$/, (m, a, b) => `扫描「${a}」：已经在「${D[b] || b}」里了。`],
+  [/^Scan « (.+?) » pas enregistré : la case « (.+?) » contient déjà (.+?)\. Efface-la d’abord si tu veux la remplacer\.$/, (m, a, b, c) => `扫描「${a}」没有登记：「${D[b] || b}」里已经有 ${c}。要替换的话请先清空。`],
   [/^N° d’erreur du flash \(laisse vide si tu ne sais pas\) :$/, '刷机失败的报错代码（不知道就留空）：'],
   [/^Problème à écrire dans la colonne des problèmes \(en chinois de préférence\) :$/, '要写进问题那一列的内容（最好用中文）：'],
   [/^Nom du transporteur :$/, '物流公司名称：'],
