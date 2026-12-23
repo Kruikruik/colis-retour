@@ -132,6 +132,7 @@ html:not([lang=zh-CN]) .zhOnly{display:none!important}
 #dev{color:var(--ink);line-height:1.6;background:var(--surface-2);border-radius:8px;padding:9px 12px}
 #dev button{font-size:13px;padding:5px 10px;margin-left:4px}
 #dev .dev-warn{color:var(--warn);font-weight:600;margin:4px 0}
+#dev .dev-ok{color:var(--ok);font-weight:600;margin:4px 0}
 
 /* problems */
 .defs .row{margin:0;padding:9px 0;border-top:1px solid var(--line);align-items:center}
@@ -203,15 +204,26 @@ td.sku{white-space:normal}
 #setPanel h3{font-size:15px;margin:0 0 4px}
 #setPanel input{margin-top:8px}
 #lopts{margin-top:8px}
-#lopts label{display:flex;align-items:center;gap:9px;font-weight:400;min-height:40px}
-#lopts input{margin:0}
-#lopts input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
+#lopts label,#aopts label{display:flex;align-items:center;gap:9px;font-weight:400;min-height:40px}
+#lopts input,#aopts input{margin:0}
+#aopts .mut{margin:0 0 8px 27px}
+#lopts input[type=checkbox],#aopts input{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
 #lopts input[type=number]{min-height:36px}
 #setMsg{margin-top:12px}
 #bQr{margin-top:8px}
 #verSet{margin-top:20px}
 #qrBox{z-index:50;display:grid;place-items:center;padding:20px;overflow:auto}
-#qrBox>div{background:var(--surface);border-radius:12px;padding:20px;max-width:820px}
+#qrBox>div{background:var(--surface);border-radius:12px;padding:20px;max-width:860px}
+#qrSvg{width:min(480px,74vh);max-width:100%}
+.qr-short{display:none}
+/* opened by itself: under the plugged device, nothing is hidden and the parcel being typed stays free */
+#qrBox.dock{position:static;display:block;padding:0;background:none;margin:12px 0 0 142px;overflow:visible}
+#qrBox.dock>div{display:grid;grid-template-columns:minmax(0,340px) minmax(150px,1fr);grid-template-rows:auto 1fr;gap:4px 16px;max-width:none;padding:12px;border:2px solid var(--accent)}
+#qrBox.dock>div>:last-child{grid-area:1/1/3/2}
+#qrBox.dock .qr-long{display:none}
+#qrBox.dock .qr-short{display:block;line-height:1.5}
+#qrBox.dock #qrSvg{width:100%}
+@media (max-width:640px){#qrBox.dock{margin-left:0}}
 
 /* narrow window (next to the WPS): one column, the blue button stays at the bottom of the window */
 @media (max-width:980px){
@@ -302,6 +314,7 @@ td.sku{white-space:normal}
         <div class="row" id="suggRow" style="display:none"><span></span><div id="sugg" class="seg"></div></div>
         <div class="row" id="rowCol" hidden><span class="lb">Couleur</span><div><div id="cols" class="opts noi18n"></div><div class="mut">Couleur de la commande déjà choisie : change-la si ce n’est pas la bonne.</div></div></div>
         <div class="row" id="devRow" style="display:none"><span class="lb">Appareil branché</span><div id="dev" class="mut"></div></div>
+        <div id="qrSlot"></div>
         <div class="row" id="rowCar" hidden><label for="fCar">Transporteur</label><select id="fCar" disabled></select></div>
         <div class="row" id="rowDate" hidden><label for="fDate">Date de réception</label><input id="fDate" type="date" disabled></div>
         <div class="row" id="ordRow" style="display:none"><label for="fOrd">N° de commande</label><input id="fOrd" autocomplete="off" disabled placeholder="Rempli tout seul quand il est retrouvé"></div>
@@ -374,6 +387,15 @@ td.sku{white-space:normal}
     <div id="lopts"></div>
   </section>
   <section>
+    <h3>Dès qu’un appareil est branché</h3>
+    <div id="aopts">
+      <label><input type="checkbox" data-auto="act">Activer l’iPhone / iPad tout seul</label>
+      <div class="mut">Seulement s’il est « Non activé » (remis à zéro). Il passe aussi les écrans de démarrage : laisse-le branché 2 min.</div>
+      <label><input type="checkbox" data-auto="qr">Afficher le QR des Samsung / Android</label>
+      <div class="mut">Le QR contient le mot de passe du Wi-Fi : il se ferme tout seul après 5 min.</div>
+    </div>
+  </section>
+  <section>
     <h3>Wi-Fi</h3>
     <div class="mut">Wi-Fi mis sur les iPhone par « Passer la configuration » <span id="wAuto">(vide = le Wi-Fi de ce PC)</span></div>
     <input id="wSsid" placeholder="Nom du Wi-Fi" aria-label="Nom du Wi-Fi" autocomplete="off">
@@ -388,9 +410,10 @@ td.sku{white-space:normal}
 
   <div id="qrBox" style="display:none"><div>
     <div style="text-align:right;margin-bottom:6px"><button type="button" id="qrClose">Fermer</button></div>
+    <div class="qr-short"><b>Samsung / Android remis à zéro</b><br><span>Sur l’écran de bienvenue, tape 6 fois au même endroit, puis scanne ce QR.</span></div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
-      <div id="qrSvg" style="width:330px;max-width:100%"></div>
-      <div style="flex:1;min-width:240px;line-height:1.5">
+      <div id="qrSvg"></div>
+      <div class="qr-long" style="flex:1;min-width:240px;line-height:1.5">
         <b>Configurer un Samsung / Android remis à zéro</b> (méthode officielle Google « Android Enterprise »)
         <ol style="margin:6px 0 6px 18px;padding:0">
           <li>Sur l’écran de bienvenue, tape <b>6 fois</b> au même endroit : le lecteur de QR s’ouvre.</li>
@@ -419,7 +442,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.23-1';
+const VERSION = '2026.12.23-2';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -1252,7 +1275,21 @@ function beep(kind) {
 /* ---------- iPhone / iPad branché en USB : lu par « Lecteur iPhone » (petit programme lancé à côté, même service Apple que 3uTools).
    Remplit l'IMEI (le SN pour un appareil sans IMEI), coche ID si « Localiser » est activé, propose les SKU du modèle.
    Ne remplace jamais ce qui est déjà tapé. Sans le lecteur, rien ne change. ---------- */
-const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map() };
+/* wait: iPhone / iPad read without its IMEI → the serial number put in the box meanwhile ('' = none) · keep: just activated, it may restart by itself
+   note: what was done by itself for the plugged device */
+const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map(), wait: new Map(), keep: new Map(), note: null };
+const devNote = (udid, t, ok) => { DEV.note = { udid, t, ok }; if (DEV.last) devShow(DEV.last); };
+const devNoteHtml = d => DEV.note && DEV.note.udid === d.udid ? `<div class="${DEV.note.ok ? 'dev-ok' : 'dev-warn'}">${esc(DEV.note.t)}</div>` : '';
+/* the reader still asks the device for its IMEI (attendImei), or gave up: said here, with a button to try again */
+const devNoImei = d => d.attendImei ? '<span>IMEI pas encore lu, nouvel essai…</span>'
+  : `<span>${d.state === 'android' && d.com === null && /samsung/i.test(d.brand || '') ? 'IMEI non lu (pilote USB Samsung absent sur ce PC ?) : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.' : 'IMEI non lu : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.'}</span> <button type="button" id="devRead">Relire l’IMEI</button>`;
+const isPhone = d => /^iPhone/.test(d.productType || '');
+/* « Mettre … »: the number of the device is not the one in the box, or it only has a serial number */
+function devUseBtn(d) {
+  if (ST.state !== 'edit') return ''; const cur = norm($('#fImei').value), B = t => ` <button type="button" id="devUse">${t}</button>`;
+  if (d.imei) return cur ? ([d.imei, d.imei2].filter(Boolean).map(norm).includes(cur) ? '' : B('Mettre cet IMEI à la place')) : '';
+  return d.state === 'android' || !d.sn || cur === norm(d.sn) ? '' : cur ? B('Mettre ce SN à la place') : d.attendImei ? '' : B('Mettre ce SN');
+}
 /* a code deleted or abandoned: the device that was filling it can fill the next one without being unplugged */
 const devFree = code => { if (code) for (const [k, v] of [...DEV.used]) if (v === code) DEV.used.delete(k); };
 const IPH = { 'iPhone10,1': '8', 'iPhone10,4': '8', 'iPhone10,2': '8 Plus', 'iPhone10,5': '8 Plus', 'iPhone10,3': 'X', 'iPhone10,6': 'X', 'iPhone11,2': 'XS', 'iPhone11,4': 'XS Max', 'iPhone11,6': 'XS Max', 'iPhone11,8': 'XR',
@@ -1384,14 +1421,15 @@ function andSkus(d) {
 function devShow(d) {
   const row = $('#devRow'); row.style.display = d ? '' : 'none'; if (!d) return;
   const T = { aucun: 'Aucun iPhone branché.', lecture: 'Lecture de l’appareil…', confiance: 'Déverrouille l’iPhone et appuie sur « Faire confiance ».', code: 'Appareil verrouillé par un code : l’IMEI ne peut pas être lu, scanne-le.', outil: 'Programme de lecture introuvable à côté du lecteur (voir la fenêtre du lecteur).', erreur: 'Lecture impossible : ' + (d.message || '') };
-  const id = d.imei || d.sn;
-  if (d.state === 'android') { $('#dev').innerHTML = `<b>${esc((d.brand && !/galaxy|pixel/i.test(andModel(d)) ? d.brand + ' ' : '') + andModel(d))}</b>${d.model ? ' · ' + esc(d.model) : ''}${andGB(d) ? ' · ' + (andGB(d) >= 1024 ? andGB(d) / 1024 + ' To' : andGB(d) + ' Go') : ''}${andRegion(d) ? ' · ' + esc(andRegion(d)) : ''}${d.sn ? ' · SN ' + esc(d.sn) : ''}<br>${d.imei ? 'IMEI ' + esc(d.imei) : 'IMEI non lu : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.'} <button type="button" id="devQr">Passer la configuration (QR)</button>${ST.state === 'edit' && d.imei && $('#fImei').value.trim() && norm($('#fImei').value) !== norm(d.imei) ? ' <button type="button" id="devUse">Mettre cet IMEI à la place</button>' : ''}`; return; }
+  if (d.state === 'android') { $('#dev').innerHTML = `<b>${esc((d.brand && !/galaxy|pixel/i.test(andModel(d)) ? d.brand + ' ' : '') + andModel(d))}</b>${d.model ? ' · ' + esc(d.model) : ''}${andGB(d) ? ' · ' + (andGB(d) >= 1024 ? andGB(d) / 1024 + ' To' : andGB(d) + ' Go') : ''}${andRegion(d) ? ' · ' + esc(andRegion(d)) : ''}${d.sn ? ' · SN ' + esc(d.sn) : ''}<br>${d.imei ? 'IMEI ' + esc(d.imei) : devNoImei(d)} <button type="button" id="devQr">Passer la configuration (QR)</button>${devUseBtn(d)}${devNoteHtml(d)}`; return; }
   $('#dev').innerHTML = d.state === 'pret' || d.state === 'partiel'
     ? `<b>${esc(devLabel(d))}</b>${d.ios ? ' · iOS ' + esc(d.ios) : ''}${d.activation === 'Unactivated' ? ' · Non activé' : ''}${/^iPhone|^iPad/.test(d.productType || '') && d.state === 'pret' ? ' <button type="button" id="devAct"' + (DEV_ACT ? ' disabled>En cours… (jusqu’à 2 min)' : '>Passer la configuration') + '</button>' : ''}${d.fmip === true ? ' · <b style="color:var(--warn)">Localiser activé</b>' + (d.fmAccount ? ' (' + esc(d.fmAccount) + ')' : '') : d.fmip === false ? ' · Localiser désactivé' : ''}${d.state === 'pret' && d.conflit ? '<div class="dev-warn">3uTools ouvert : passe la configuration dans 3uTools (« Skip Setup ») ou quitte-le près de l’horloge.</div>' : '<br>'}${d.imei ? 'IMEI ' + esc(d.imei) + (d.imei2 ? ' / ' + esc(d.imei2) : '') : ''}${d.sn ? (d.imei ? ' · ' : '') + 'SN ' + esc(d.sn) : ''}`
       + (d.state === 'partiel' ? '<br>' + esc(T.confiance) : '')
-      + (ST.state === 'edit' && id && $('#fImei').value.trim() && ![norm(d.imei), norm(d.sn)].includes(norm($('#fImei').value)) ? ` <button type="button" id="devUse">Mettre ${d.imei ? 'cet IMEI' : 'ce SN'} à la place</button>` : '')
+      + (d.state === 'pret' && isPhone(d) && !d.imei ? '<br>' + devNoImei(d) : '') + devUseBtn(d) + devNoteHtml(d)
     : esc(T[d.state] || d.message || '');
 }
+/* a device was read: the cursor stays in the tracking number while it is there (Enter moves on), so a scan never ends in another box */
+const devNext = () => { if (!['fTrk', 'fTrk2'].includes((document.activeElement || {}).id)) goNext(); };
 function devApply(d) {
   /* Samsung whose IMEI came a few seconds later (the reader tries its modem port again): put in the box when still empty */
   if (ST.state === 'edit' && d.state === 'android' && d.udid && d.imei && DEV.used.get(d.udid) === ST.cur.code && !$('#fImei').value.trim()) {
@@ -1404,13 +1442,27 @@ function devApply(d) {
     if (notes.length) { checkInfo(notes.join(' ')); setState('edit'); }
     return;
   }
+  /* iPhone / iPad whose IMEI came later: put in the box when it is empty or still holds the serial number put there by the page */
+  if (ST.state === 'edit' && d.state === 'pret' && d.imei && DEV.wait.has(d.udid) && DEV.used.get(d.udid) === ST.cur.code) {
+    const w = DEV.wait.get(d.udid), box = norm($('#fImei').value), here = document.activeElement === $('#fImei');
+    if (box && box !== w && here) return;   /* being typed or scanned: looked at when it is finished */
+    DEV.wait.delete(d.udid);
+    if (box === w) {
+      const old = (ST.note || '').replace(/IMEI pas encore lu : il se mettra tout seul\.|IMEI non lu : tape [^.]+\.|N° de série lu sur l’appareil branché\./g, '').trim();
+      $('#fImei').value = d.imei; beep('ok'); const m = lookImei(); checkInfo(['IMEI lu sur l’appareil branché.', old, m].filter(Boolean).join(' ')); setState('edit'); if (here) setTimeout(devNext, 0);
+    }
+    else if (box !== norm(d.imei) && box !== norm(d.imei2)) { beep('bad'); checkInfo(`Attention : l’IMEI tapé (${box}) n’est pas celui de l’appareil branché (${d.imei}).`); }
+    return;
+  }
   if (ST.state !== 'edit' || d.state !== 'pret' || !d.udid || DEV.used.has(d.udid)) return;
   /* the Excel may have the 2nd IMEI or the serial number instead of IMEI 1: the number it knows is the one used */
   const known = [d.imei, d.imei2, d.sn].filter(Boolean).find(v => ST.x && ST.x.idx.imei.has(norm(v)));
-  const id = known || d.imei || d.sn; if (!id) return;
-  DEV.used.set(d.udid, ST.cur.code);
+  /* an iPhone always has an IMEI: its serial number alone is not put in the box, the IMEI is awaited (an iPad may have none) */
+  const id = known || d.imei || (isPhone(d) ? '' : d.sn); if (!id && !d.sn) return;
+  DEV.used.set(d.udid, ST.cur.code); if (!d.imei && !known) DEV.wait.set(d.udid, norm($('#fImei').value) ? '?' : norm(id));
   const cur = norm($('#fImei').value), notes = [];
-  if (!cur) { $('#fImei').value = id; notes.push((id === d.imei ? 'IMEI' : id === d.imei2 ? 'IMEI 2 (c’est celui que l’Excel connaît)' : 'N° de série' + (known ? ' (c’est lui que l’Excel connaît)' : '')) + ' lu sur l’appareil branché.'); const m = lookImei(); if (m) notes.push(m); }
+  if (!id) { if (!cur) notes.push(d.attendImei ? 'IMEI pas encore lu : il se mettra tout seul.' : 'IMEI non lu : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.'); }
+  else if (!cur) { $('#fImei').value = id; notes.push((id === d.imei ? 'IMEI' : id === d.imei2 ? 'IMEI 2 (c’est celui que l’Excel connaît)' : 'N° de série' + (known ? ' (c’est lui que l’Excel connaît)' : '')) + ' lu sur l’appareil branché.'); const m = lookImei(); if (m) notes.push(m); }
   else if (![d.imei, d.imei2, d.sn].map(norm).includes(cur)) notes.push(`Attention : l’IMEI tapé (${cur}) n’est pas celui de l’appareil branché (${id}).`);
   if (d.fmip === true && !SEG.idl) { SEG.idl = '有id'; notes.push('« Localiser » est activé : ID coché.'); }
   if (!$('#fSku').value.trim()) {
@@ -1419,7 +1471,7 @@ function devApply(d) {
     else if (IPH[d.productType] || IPD[d.productType]) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`);
   }
   beep(d.fmip === true ? 'bad' : 'ok');
-  checkInfo(notes.join(' ')); setState('edit'); setTimeout(focusNext, 0);
+  checkInfo(notes.join(' ')); setState('edit'); setTimeout(devNext, 0);
 }
 const WKEY = 'colisRetour.wifi';
 /* the Wi-Fi of this PC, found by the reader: used when nothing is typed here */
@@ -1429,12 +1481,15 @@ try { const w = JSON.parse(localStorage.getItem(WKEY) || '{}'); $('#wSsid').valu
 /* QR Android Enterprise : Wi-Fi + français + Test DPC (Google), affiché à l'écran pour être scanné par le téléphone */
 /* the QR holds the Wi-Fi password: closed by its button, or by itself after 5 minutes */
 let QR_T = 0;
-const qrHide = () => { clearTimeout(QR_T); $('#qrBox').style.display = 'none'; $('#qrSvg').innerHTML = ''; };
+const qrHide = () => { clearTimeout(QR_T); $('#qrBox').style.display = 'none'; $('#qrBox').classList.remove('dock'); $('#qrSvg').innerHTML = ''; };
+const QR_HOME = $('#qrBox').parentNode;
 $('#qrClose').addEventListener('click', qrHide);
-async function qrShow() {
-  const box = $('#qrBox'); if (box.style.display !== 'none') { qrHide(); return; }
+/* auto: opened by itself for the Samsung just plugged in (under the device); otherwise by a button (large, in the middle) */
+async function qrShow(auto) {
+  const box = $('#qrBox'); if (box.style.display !== 'none') { const dock = box.classList.contains('dock'); if (auto) return; qrHide(); if (!dock) return; }
   let ssid = $('#wSsid').value.trim(), pwd = $('#wPwd').value;
   if (!ssid || !pwd) { try { const w = await (await fetch(DEV.url.replace('/etat', '/wifi-qr'), { cache: 'no-store', signal: AbortSignal.timeout(8000) })).json(); if (!ssid) ssid = w.ssid || ''; if (!pwd && ssid === w.ssid) pwd = w.pwd || ''; } catch {} }
+  if (auto && (!ssid || box.style.display !== 'none')) { if (!ssid) devNote(auto, 'QR non affiché : pas de Wi-Fi. Mets son nom et son mot de passe dans « Réglages ».', 0); return; }
   if (!ssid) return msg('Pas de Wi-Fi : tape son nom et son mot de passe dans les cases (ou lance le lecteur, qui lit celui du PC).', 'warn');
   const P = 'android.app.extra.PROVISIONING_';
   const j = { [P + 'DEVICE_ADMIN_COMPONENT_NAME']: 'com.afwsamples.testdpc/com.afwsamples.testdpc.DeviceAdminReceiver',
@@ -1446,10 +1501,10 @@ async function qrShow() {
   const n = q.getModuleCount(), b = 4; let p = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c + b} ${r + b}h1v1h-1z`;
   $('#qrSvg').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * b} ${n + 2 * b}" shape-rendering="crispEdges" style="width:100%;height:auto;background:#fff"><path d="${p}" fill="#000"/></svg>`;
-  $('#qrSsid').textContent = '« ' + ssid + ' »' + (pwd ? '' : ' (sans mot de passe)'); box.style.display = '';
+  $('#qrSsid').textContent = '« ' + ssid + ' »' + (pwd ? '' : ' (sans mot de passe)'); (auto ? $('#qrSlot') : QR_HOME).append(box); box.classList.toggle('dock', !!auto); box.style.display = '';
   clearTimeout(QR_T); QR_T = setTimeout(qrHide, 5 * 60e3);
 }
-$('#bQr').addEventListener('click', qrShow);
+$('#bQr').addEventListener('click', () => qrShow());
 $('#dev').addEventListener('click', e => { if (e.target.closest('#devQr')) qrShow(); });
 /* « Activer l'iPhone » : comme dans 3uTools, l'iPhone remis à zéro est activé auprès d'Apple sans passer les écrans de démarrage */
 let DEV_ACT = false;
@@ -1457,14 +1512,51 @@ $('#dev').addEventListener('click', async e => {
   if (!e.target.closest('#devAct') || DEV_ACT) return;
   const d = DEV.last || {};
   if (!confirm('Activer l’iPhone et passer tous ses écrans de démarrage (comme 3uTools) ?\nÀ faire seulement sur un iPhone remis à zéro, qui sera formaté après les tests.' + (d.fmip === true ? '\n\n« Localiser » est activé : Apple refusera sûrement.' : '') + '\nWi-Fi : ' + ($('#wSsid').value.trim() || ($('#wSsid').placeholder !== 'Nom du Wi-Fi' ? $('#wSsid').placeholder + ' (celui du PC)' : 'celui du PC, s’il en a un')))) return;
-  DEV_ACT = true; e.target.disabled = true; e.target.textContent = 'En cours… (jusqu’à 2 min)';
-  let r = null; try { r = await (await fetch(DEV.url.replace('/etat', '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify({ ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value }), signal: AbortSignal.timeout(240000) })).json(); } catch {}
-  DEV_ACT = false; if (DEV.last) devShow(DEV.last);   /* the button comes back at once, not at the next reading */
+  e.target.disabled = true; e.target.textContent = 'En cours… (jusqu’à 2 min)';
+  const r = await devPrep(d.udid);
   msg(r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.', r && r.ok ? 'ok' : 'warn');
+});
+async function devPrep(udid) {
+  DEV_ACT = true; DEV.note = null;
+  let r = null; try { r = await (await fetch(DEV.url.replace('/etat', '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify({ ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value }), signal: AbortSignal.timeout(240000) })).json(); } catch {}
+  /* it may restart by itself: it stays the device of the parcel it filled, so it does not fill the next one when it comes back */
+  DEV.keep.set(udid, Date.now() + 5 * 60e3);
+  DEV_ACT = false; if (DEV.last) devShow(DEV.last);   /* the button comes back at once, not at the next reading */
+  return r;
+}
+/* ---------- done by itself when a device is plugged in: two choices of « Réglages », off until ticked ---------- */
+const AKEY = 'colisRetour.auto', ADONE = 'colisRetour.autoFait';
+const aGet = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+const aSync = () => { const a = aGet(AKEY); document.querySelectorAll('[data-auto]').forEach(i => { i.checked = !!a[i.dataset.auto]; }); }; aSync();
+$('#aopts').addEventListener('change', e => { const k = e.target.dataset.auto; if (!k) return; const a = aGet(AKEY); a[k] = e.target.checked; try { localStorage.setItem(AKEY, JSON.stringify(a)); } catch {} aSync(); });
+window.addEventListener('storage', e => { if (e.key === AKEY) aSync(); });
+/* one try per device every 10 minutes, whatever the number of windows open: the last one to write its mark does it */
+async function aMine(k) {
+  const now = Date.now(), L = Object.fromEntries(Object.entries(aGet(ADONE)).filter(([, v]) => now - v.t < 10 * 60e3)); if (L[k]) return false;
+  const id = Math.random().toString(36).slice(2); L[k] = { t: now, id }; try { localStorage.setItem(ADONE, JSON.stringify(L)); } catch { return false; }
+  await new Promise(r => setTimeout(r, 200)); return (aGet(ADONE)[k] || {}).id === id;
+}
+/* a window that is not the one being used (another one, or the WPS in front) leaves 4 s to the one that is */
+let TURN = ['', 0];
+function devTurn(k) { if (document.hasFocus()) return true; if (TURN[0] !== k) TURN = [k, Date.now()]; return Date.now() - TURN[1] >= 4000; }
+async function devAuto(d) {
+  if (DEV_ACT || !d.udid) return; const a = aGet(AKEY);
+  if (d.state === 'pret' && $('#qrBox').classList.contains('dock')) qrHide();   /* the Samsung is gone, an iPhone took its place */
+  if (d.state === 'android') { if (a.qr && $('#devRow').offsetParent && devTurn('qr ' + d.udid) && await aMine('qr ' + d.udid)) await qrShow(d.udid); return; }
+  /* only an erased device (« Non activé »); its IMEI is read first, 3uTools must be closed, and Apple refuses when « Localiser » is on */
+  if (!a.act || d.state !== 'pret' || d.activation !== 'Unactivated' || !/^iPhone|^iPad/.test(d.productType || '') || d.conflit || d.fmip === true || d.attendImei) return;
+  if (!devTurn('act ' + d.udid) || !await aMine('act ' + d.udid) || DEV_ACT) return;
+  DEV_ACT = true; devShow(d);
+  const r = await devPrep(d.udid);
+  devNote(d.udid, r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.', r && r.ok);
+}
+$('#dev').addEventListener('click', async e => {
+  if (!e.target.closest('#devRead') || DEV_ACT) return;
+  e.target.disabled = true; try { await fetch(DEV.url.replace('/etat', '/relire'), { cache: 'no-store', signal: AbortSignal.timeout(8000) }); } catch {}
 });
 $('#dev').addEventListener('click', e => {
   if (!e.target.closest('#devUse') || ST.state !== 'edit' || !DEV.last) return;
-  const d = DEV.last; $('#fImei').value = d.imei || d.sn; const m = lookImei(); checkInfo(m || 'IMEI remplacé par celui de l’appareil branché.'); setState('edit'); devShow(d);
+  const d = DEV.last; DEV.wait.delete(d.udid); DEV.used.set(d.udid, ST.cur.code); $('#fImei').value = d.imei || d.sn; const m = lookImei(); checkInfo(m || 'IMEI remplacé par celui de l’appareil branché.'); setState('edit'); devShow(d);
 });
 async function devPoll() {
   /* « Passer la configuration » running: the reader is busy with the iPhone, it is not asked anything else */
@@ -1473,8 +1565,8 @@ async function devPoll() {
   try { const r = await fetch(DEV.url, { cache: 'no-store', signal: AbortSignal.timeout(4000) }); d = await r.json(); DEV.fails = 0; } catch { DEV.fails++; }
   if (d || (DEV.fails > 2 && !DEV_ACT)) { DEV.last = d; devShow(d); fieldStat(); }   /* while activating, the reader is busy: keep what is shown */
   if (d) {
-    for (const k of [...DEV.used.keys()]) if (k !== d.udid) DEV.used.delete(k);   /* unplugged: plugging it again fills again */
-    devApply(d);
+    for (const k of [...DEV.used.keys()]) if (k !== d.udid && !(DEV.keep.get(k) > Date.now())) { DEV.used.delete(k); DEV.wait.delete(k); }   /* unplugged: plugging it again fills again */
+    devApply(d); await devAuto(d).catch(e => { DEV_ACT = false; setTimeout(() => { throw e; }); });
   }
   /* form open and no IMEI yet: the plugged device is asked for more often */
   setTimeout(devPoll, !d ? 5000 : ST.state === 'edit' && !$('#fImei').value.trim() ? 600 : 1500);
@@ -3165,6 +3257,12 @@ const D = {
   'Raccourci : F2': '快捷键：F2', 'Raccourci : Ctrl+Entrée': '快捷键：Ctrl+回车',
   'Wi-Fi mis sur les iPhone par « Passer la configuration »': '“跳过设置”时给 iPhone 连接的 Wi-Fi', '(vide = le Wi-Fi de ce PC)': '（空 = 本电脑的 Wi-Fi）',
   'Nom du Wi-Fi': 'Wi-Fi 名称', 'Mot de passe': '密码', 'Trouvé sur ce PC (caché)': '已在本电脑找到（隐藏）',
+  'Dès qu’un appareil est branché': '连接设备后自动执行', 'Activer l’iPhone / iPad tout seul': '自动激活 iPhone / iPad',
+  'Seulement s’il est « Non activé » (remis à zéro). Il passe aussi les écrans de démarrage : laisse-le branché 2 min.': '仅限显示“未激活”（已恢复出厂设置）的设备。同时会跳过开机设置：请保持连接 2 分钟。',
+  'Afficher le QR des Samsung / Android': '自动显示三星 / 安卓二维码', 'Le QR contient le mot de passe du Wi-Fi : il se ferme tout seul après 5 min.': '二维码里含有 Wi-Fi 密码：5 分钟后自动关闭。',
+  'Samsung / Android remis à zéro': '已恢复出厂设置的三星 / 安卓', 'Sur l’écran de bienvenue, tape 6 fois au même endroit, puis scanne ce QR.': '在欢迎界面同一位置点 6 下，然后扫描这个二维码。',
+  'QR non affiché : pas de Wi-Fi. Mets son nom et son mot de passe dans « Réglages ».': '二维码未显示：没有 Wi-Fi。请在“设置”里填写 Wi-Fi 名称和密码。',
+  'IMEI pas encore lu, nouvel essai…': 'IMEI 尚未读取，正在重试…', 'Relire l’IMEI': '重新读取 IMEI', 'Mettre ce SN': '填入这个序列号',
   'QR de configuration Samsung / Android': '三星 / 安卓设置二维码', 'Passer la configuration': '跳过设置', 'Passer la configuration (QR)': '跳过设置（二维码）', 'Non activé': '未激活', 'Localiser activé': '“查找”已开启', 'Localiser désactivé': '“查找”已关闭',
   'Configurer un Samsung / Android remis à zéro': '设置已恢复出厂的三星 / 安卓', '(méthode officielle Google « Android Enterprise »)': '（谷歌官方“Android Enterprise”方法）',
   'Sur l’écran de bienvenue, tape': '在欢迎界面，在同一个位置点', '6 fois': '6 次', 'au même endroit : le lecteur de QR s’ouvre.': '：会打开二维码扫描。', 'Scanne ce QR.': '扫描这个二维码。',
@@ -3271,6 +3369,8 @@ const R = [
   [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
   [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
   [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
+  [/IMEI pas encore lu : il se mettra tout seul\./g, 'IMEI 尚未读取：读到后会自动填入。'],
+  [/IMEI non lu \(pilote USB Samsung absent sur ce PC \?\) : tape \*#06# sur le téléphone et scanne-le, ou scanne la boîte\./, 'IMEI 未读取（这台电脑可能没装三星 USB 驱动）：在手机上输入 *#06# 后扫描，或扫描盒子。'],
   [/IMEI non lu : tape \*#06# sur le téléphone et scanne-le, ou scanne la boîte\./, 'IMEI 未读取：在手机上输入 *#06# 后扫描，或扫描盒子。'], [/^Mettre cet IMEI à la place$/, '换成这个 IMEI'], [/^Mettre ce SN à la place$/, '换成这个序列号'],
   [/ · Non activé/g, ' · 未激活'], [/^Aucun code ne correspond\.$/, '没有匹配的编码。'],
   [/\(vide = le Wi-Fi de ce PC : « (.+?) », mot de passe trouvé\)/, '（空 = 本电脑的 Wi-Fi：“$1”，已找到密码）'],

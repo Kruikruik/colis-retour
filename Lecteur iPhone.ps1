@@ -161,7 +161,30 @@ function Read-Device([string]$u) {
     if ($null -eq $d.fmip) { $r4 = Run $IdInfo "-u $u -q com.apple.fmip -k IsAssociated" 8000; $script:Raw.fmip = $r4; $d.fmip = To-Bool $r4.out }
   }
   $d.disk = ([string]$disk) -replace '[^\d]', ''
+  # iPhone à peine allumé, pas encore activé... : il donne parfois son SN avant son IMEI. On le redemandera (Retry-Imei)
+  $script:ImeiTry = 0; $script:ImeiAt = Get-Date
+  $d.attendImei = [bool](-not $d.imei -and (Imei-Max $pt) -gt 0)
   return $d
+}
+
+# combien de fois redemander un IMEI manquant : iPhone 20 fois (environ 1 min), iPad 4 fois (un iPad Wi-Fi n'en a pas)
+function Imei-Max([string]$pt) { if ($pt -like 'iPhone*') { return 20 }; if ($pt -like 'iPad*') { return 4 }; return 0 }
+$script:ImeiTry = 0; $script:ImeiAt = Get-Date
+# iPhone déjà lu mais sans IMEI : redemande seulement ses informations, toutes les 3 s (6 s si 3uTools est ouvert)
+function Retry-Imei {
+  $c = $script:Cur
+  if ($c.imei -or -not $c.attendImei) { return }
+  if (((Get-Date) - $script:ImeiAt).TotalSeconds -lt $(if (Get-Conflit) { 6 } else { 3 })) { return }
+  $script:ImeiTry++
+  if ($Tool -eq 'go-ios') { $r = Run $GoIos "info --udid=$($c.udid)" 15000; $src = Parse-Json $r.out }
+  else { $r = Run $IdInfo "-u $($c.udid)" 15000; $src = Parse-KV $r.out }
+  $script:ImeiAt = Get-Date
+  $i = Find-Val $src 'InternationalMobileEquipmentIdentity'
+  if ($i) {
+    $c.imei = $i; $c.imei2 = Find-Val $src 'InternationalMobileEquipmentIdentity2'; $c.attendImei = $false
+    $a = Find-Val $src 'ActivationState'; if ($a) { $c.activation = $a }
+    Write-Host ((Get-Date).ToString('HH:mm:ss') + '           IMEI lu : ' + $i) -ForegroundColor Green
+  } elseif ($script:ImeiTry -ge (Imei-Max $c.productType)) { $c.attendImei = $false }
 }
 
 $script:Cur = [ordered]@{ state = 'aucun'; tool = $Tool }
@@ -243,6 +266,7 @@ function Get-Android {
   if ($retry) {
     if ($script:Cur.imei -or $vid -ne '04E8') { return $script:Cur }
     $n = [int]$script:AndTry[$key]
+    if ($n -ge 8 -and -not $script:Cur.com -and @($all | Where-Object { [string]$_.Name -match '\(COM\d+\)' }).Count) { $n = 0 }   # son port vient d'apparaître : on recommence
     if ($n -ge 8 -or ((Get-Date) - [datetime]$script:Cur.at).TotalSeconds -lt 4) { return $script:Cur }
     $script:AndTry[$key] = $n + 1
   } else { $script:AndTry = @{ $key = 1 } }
@@ -286,7 +310,7 @@ function Get-Android {
   }
   $brand = $null; if ($vid -and $VIDS.Contains($vid)) { $brand = $VIDS[$vid] }
   $disk = $null; if ($retry) { $disk = $script:Cur.disk }; if (-not $disk) { $disk = Get-MtpCapacity $names }
-  return [ordered]@{ state = 'android'; udid = $key; brand = $brand; name = $name; model = $model; sn = $sn; imei = $imei; csc = $csc; disk = $disk; com = $com; at = (Get-Date).ToString('s') }
+  return [ordered]@{ state = 'android'; udid = $key; brand = $brand; name = $name; model = $model; sn = $sn; imei = $imei; csc = $csc; disk = $disk; com = $com; attendImei = [bool](-not $imei -and $vid -eq '04E8' -and [int]$script:AndTry[$key] -lt 8); at = (Get-Date).ToString('s') }
 }
 
 function Poll {
@@ -305,7 +329,7 @@ function Poll {
     $script:Cur = [ordered]@{ state = 'aucun'; tool = $Tool }; $script:Paired = @{}; return
   }
   $u = $ids[0]; $same = ($script:Cur.udid -eq $u)
-  if ($same -and $script:Cur.state -eq 'pret') { return }
+  if ($same -and $script:Cur.state -eq 'pret') { Retry-Imei; return }
   if ($same -and ((Get-Date) - $script:LastRead).TotalSeconds -lt $(if (Get-Conflit) { 3 } else { 1.2 })) { return }
   if (-not $same) { Write-Host ((Get-Date).ToString('HH:mm:ss') + "  Appareil branche : $u") }
   $script:LastRead = Get-Date
