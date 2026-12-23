@@ -447,7 +447,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.23-3';
+const VERSION = '2026.12.23-4';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -1282,12 +1282,18 @@ function beep(kind) {
    Ne remplace jamais ce qui est déjà tapé. Sans le lecteur, rien ne change. ---------- */
 /* wait: iPhone / iPad read without its IMEI → the serial number put in the box meanwhile ('' = none) · keep: just activated, it may restart by itself
    note: what was done by itself for the plugged device */
-const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map(), wait: new Map(), keep: new Map(), note: null };
+const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map(), wait: new Map(), keep: new Map(), note: null, free: new Set(), autoId: null };
+/* free: Apple has just activated it, so no iCloud lock, whatever its memory still says · autoId: the parcel whose ID was ticked by the page, not by a person */
+const fmOn = d => d.fmip === true && !DEV.free.has(d.udid);
 const devNote = (udid, t, ok) => { DEV.note = { udid, t, ok }; if (DEV.last) devShow(DEV.last); };
 const devNoteHtml = d => DEV.note && DEV.note.udid === d.udid ? `<div class="${DEV.note.ok ? 'dev-ok' : 'dev-warn'}">${esc(DEV.note.t)}</div>` : '';
 /* the reader still asks the device for its IMEI (attendImei), or gave up: said here, with a button to try again */
+const NOIMEI = 'IMEI illisible : carte mère peut-être en panne. Regarde la boîte ou le tiroir SIM.';
 const devNoImei = d => d.attendImei ? '<span>IMEI pas encore lu, nouvel essai…</span>'
+  /* iPhone: the reader gave up; often the motherboard. *#06# shows nothing then, and the fault itself is only noted by a click */
+  : isPhone(d) ? `<span>${NOIMEI}</span>${devUseBtn(d)}${ST.state === 'edit' && !SEG.idl ? ' <button type="button" id="devBase">Pas de réseau (无基带)</button>' : ''} <button type="button" id="devRead">Relire l’IMEI</button>`
   : `<span>${d.state === 'android' && d.com === null && /samsung/i.test(d.brand || '') ? 'IMEI non lu (pilote USB Samsung absent sur ce PC ?) : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.' : 'IMEI non lu : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.'}</span> <button type="button" id="devRead">Relire l’IMEI</button>`;
+const WAITING = 'IMEI pas encore lu : il se mettra tout seul.';
 const isPhone = d => /^iPhone/.test(d.productType || '');
 /* « Mettre … »: the number of the device is not the one in the box, or it only has a serial number */
 function devUseBtn(d) {
@@ -1428,9 +1434,9 @@ function devShow(d) {
   const T = { aucun: 'Aucun iPhone branché.', lecture: 'Lecture de l’appareil…', confiance: 'Déverrouille l’iPhone et appuie sur « Faire confiance ».', code: 'Appareil verrouillé par un code : l’IMEI ne peut pas être lu, scanne-le.', outil: 'Programme de lecture introuvable à côté du lecteur (voir la fenêtre du lecteur).', erreur: 'Lecture impossible : ' + (d.message || '') };
   if (d.state === 'android') { $('#dev').innerHTML = `<b>${esc((d.brand && !/galaxy|pixel/i.test(andModel(d)) ? d.brand + ' ' : '') + andModel(d))}</b>${d.model ? ' · ' + esc(d.model) : ''}${andGB(d) ? ' · ' + (andGB(d) >= 1024 ? andGB(d) / 1024 + ' To' : andGB(d) + ' Go') : ''}${andRegion(d) ? ' · ' + esc(andRegion(d)) : ''}${d.sn ? ' · SN ' + esc(d.sn) : ''}<br>${d.imei ? 'IMEI ' + esc(d.imei) : devNoImei(d)} <button type="button" id="devQr">Passer la configuration (QR)</button>${devUseBtn(d)}${devNoteHtml(d)}`; return; }
   $('#dev').innerHTML = d.state === 'pret' || d.state === 'partiel'
-    ? `<b>${esc(devLabel(d))}</b>${d.ios ? ' · iOS ' + esc(d.ios) : ''}${d.activation === 'Unactivated' ? ' · Non activé' : ''}${/^iPhone|^iPad/.test(d.productType || '') && d.state === 'pret' ? ' <button type="button" id="devAct"' + (DEV_ACT ? ' disabled>En cours… (jusqu’à 2 min)' : '>Passer la configuration') + '</button>' : ''}${d.fmip === true ? ' · <b style="color:var(--warn)">Localiser activé</b>' + (d.fmAccount ? ' (' + esc(d.fmAccount) + ')' : '') : d.fmip === false ? ' · Localiser désactivé' : ''}${d.state === 'pret' && d.conflit ? '<div class="dev-warn">3uTools ouvert : passe la configuration dans 3uTools (« Skip Setup ») ou quitte-le près de l’horloge.</div>' : '<br>'}${d.imei ? 'IMEI ' + esc(d.imei) + (d.imei2 ? ' / ' + esc(d.imei2) : '') : ''}${d.sn ? (d.imei ? ' · ' : '') + 'SN ' + esc(d.sn) : ''}`
+    ? `<b>${esc(devLabel(d))}</b>${d.ios ? ' · iOS ' + esc(d.ios) : ''}${d.activation === 'Unactivated' ? ' · Non activé' : ''}${/^iPhone|^iPad/.test(d.productType || '') && d.state === 'pret' ? ' <button type="button" id="devAct"' + (DEV_ACT ? ' disabled>En cours… (jusqu’à 2 min)' : '>Passer la configuration') + '</button>' : ''}${fmOn(d) ? ' · <b style="color:var(--warn)">Localiser activé</b>' + (d.fmAccount ? ' (' + esc(d.fmAccount) + ')' : '') : d.fmip != null ? ' · Localiser désactivé' : ''}${fmOn(d) && d.activation === 'Unactivated' ? '<br><span>Peut être un reste : si Apple accepte l’activation, il n’y a pas de blocage.</span>' : ''}${d.state === 'pret' && d.conflit ? '<div class="dev-warn">3uTools ouvert : passe la configuration dans 3uTools (« Skip Setup ») ou quitte-le près de l’horloge.</div>' : '<br>'}${d.imei ? 'IMEI ' + esc(d.imei) + (d.imei2 ? ' / ' + esc(d.imei2) : '') : ''}${d.sn ? (d.imei ? ' · ' : '') + 'SN ' + esc(d.sn) : ''}`
       + (d.state === 'partiel' ? '<br>' + esc(T.confiance) : '')
-      + (d.state === 'pret' && isPhone(d) && !d.imei ? '<br>' + devNoImei(d) : '') + devUseBtn(d) + devNoteHtml(d)
+      + (d.state === 'pret' && isPhone(d) && !d.imei ? '<br>' + devNoImei(d) + (d.attendImei ? devUseBtn(d) : '') : devUseBtn(d)) + devNoteHtml(d)
     : esc(T[d.state] || d.message || '');
 }
 /* a device was read: the cursor stays in the tracking number while it is there (Enter moves on), so a scan never ends in another box */
@@ -1453,11 +1459,15 @@ function devApply(d) {
     if (box && box !== w && here) return;   /* being typed or scanned: looked at when it is finished */
     DEV.wait.delete(d.udid);
     if (box === w) {
-      const old = (ST.note || '').replace(/IMEI pas encore lu : il se mettra tout seul\.|IMEI non lu : tape [^.]+\.|N° de série lu sur l’appareil branché\./g, '').trim();
+      const old = (ST.note || '').replace(/IMEI pas encore lu : il se mettra tout seul\.|IMEI illisible : [^.]+\. Regarde [^.]+\.|N° de série lu sur l’appareil branché\./g, '').trim();
       $('#fImei').value = d.imei; beep('ok'); const m = lookImei(); checkInfo(['IMEI lu sur l’appareil branché.', old, m].filter(Boolean).join(' ')); setState('edit'); if (here) setTimeout(devNext, 0);
     }
     else if (box !== norm(d.imei) && box !== norm(d.imei2)) { beep('bad'); checkInfo(`Attention : l’IMEI tapé (${box}) n’est pas celui de l’appareil branché (${d.imei}).`); }
     return;
+  }
+  /* the reader gave up: « il se mettra tout seul » is no longer true */
+  if (ST.state === 'edit' && d.state === 'pret' && isPhone(d) && !d.imei && !d.attendImei && DEV.used.get(d.udid) === ST.cur.code && (ST.note || '').includes(WAITING)) {
+    const full = !!$('#fImei').value.trim(); ST.note = ST.note.replace(WAITING, full ? '' : NOIMEI).trim(); if (!full) beep('bad'); checkInfo(); setState('edit'); return;
   }
   if (ST.state !== 'edit' || d.state !== 'pret' || !d.udid || DEV.used.has(d.udid)) return;
   /* the Excel may have the 2nd IMEI or the serial number instead of IMEI 1: the number it knows is the one used */
@@ -1466,16 +1476,16 @@ function devApply(d) {
   const id = known || d.imei || (isPhone(d) ? '' : d.sn); if (!id && !d.sn) return;
   DEV.used.set(d.udid, ST.cur.code); if (!d.imei && !known) DEV.wait.set(d.udid, norm($('#fImei').value) ? '?' : norm(id));
   const cur = norm($('#fImei').value), notes = [];
-  if (!id) { if (!cur) notes.push(d.attendImei ? 'IMEI pas encore lu : il se mettra tout seul.' : 'IMEI non lu : tape *#06# sur le téléphone et scanne-le, ou scanne la boîte.'); }
+  if (!id) { if (!cur) notes.push(d.attendImei ? WAITING : NOIMEI); }
   else if (!cur) { $('#fImei').value = id; notes.push((id === d.imei ? 'IMEI' : id === d.imei2 ? 'IMEI 2 (c’est celui que l’Excel connaît)' : 'N° de série' + (known ? ' (c’est lui que l’Excel connaît)' : '')) + ' lu sur l’appareil branché.'); const m = lookImei(); if (m) notes.push(m); }
   else if (![d.imei, d.imei2, d.sn].map(norm).includes(cur)) notes.push(`Attention : l’IMEI tapé (${cur}) n’est pas celui de l’appareil branché (${id}).`);
-  if (d.fmip === true && !SEG.idl) { SEG.idl = '有id'; notes.push('« Localiser » est activé : ID coché.'); }
+  if (fmOn(d) && !SEG.idl) { SEG.idl = '有id'; DEV.autoId = { udid: d.udid, code: ST.cur.code }; notes.push('« Localiser » est activé : ID coché.'); }
   if (!$('#fSku').value.trim()) {
     const L = devSkus(d);
     if (L.length) showSugg(`SKU pour cet ${devLabel(d)} (choisis la couleur)`, L, true);
     else if (IPH[d.productType] || IPD[d.productType]) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`);
   }
-  beep(d.fmip === true ? 'bad' : 'ok');
+  beep(fmOn(d) ? 'bad' : 'ok');
   checkInfo(notes.join(' ')); setState('edit'); setTimeout(devNext, 0);
 }
 const WKEY = 'colisRetour.wifi';
@@ -1516,16 +1526,29 @@ let DEV_ACT = false;
 $('#dev').addEventListener('click', async e => {
   if (!e.target.closest('#devAct') || DEV_ACT) return;
   const d = DEV.last || {};
-  if (!confirm('Activer l’iPhone et passer tous ses écrans de démarrage (comme 3uTools) ?\nÀ faire seulement sur un iPhone remis à zéro, qui sera formaté après les tests.' + (d.fmip === true ? '\n\n« Localiser » est activé : Apple refusera sûrement.' : '') + '\nWi-Fi : ' + ($('#wSsid').value.trim() || ($('#wSsid').placeholder !== 'Nom du Wi-Fi' ? $('#wSsid').placeholder + ' (celui du PC)' : 'celui du PC, s’il en a un')))) return;
+  if (!confirm('Activer l’iPhone et passer tous ses écrans de démarrage (comme 3uTools) ?\nÀ faire seulement sur un iPhone remis à zéro, qui sera formaté après les tests.' + (fmOn(d) ? '\n\n« Localiser » est activé : si c’est un vrai blocage, Apple refusera. Si c’est un reste, l’activation passera.' : '') + '\nWi-Fi : ' + ($('#wSsid').value.trim() || ($('#wSsid').placeholder !== 'Nom du Wi-Fi' ? $('#wSsid').placeholder + ' (celui du PC)' : 'celui du PC, s’il en a un')))) return;
   e.target.disabled = true; e.target.textContent = 'En cours… (jusqu’à 2 min)';
   const r = await devPrep(d.udid);
   msg(r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.', r && r.ok ? 'ok' : 'warn');
 });
+/* Apple accepted the activation: « Localiser » was only a leftover. The ID ticked by the page is unticked (never one ticked by a person);
+   a parcel already saved is not changed by itself, it is named */
+function devFreed(udid) {
+  DEV.free.add(udid); const a = DEV.autoId; if (!a || a.udid !== udid) return ''; DEV.autoId = null;
+  if (ST.state === 'edit' && ST.cur && ST.cur.code === a.code) {
+    if (SEG.idl !== '有id') return ''; SEG.idl = ''; ST.note = (ST.note || '').replace('« Localiser » est activé : ID coché.', '').trim(); segRender(); checkInfo(); setState('edit');
+    return 'Pas de blocage iCloud : ID décoché.';
+  }
+  const e = DB && DB.list.find(e => e.code === a.code); return e && e.idl === '有id' ? `Pas de blocage iCloud : le colis ${a.code} est noté avec ID, corrige-le avec « Modifier ».` : '';
+}
+/* a person chose the ID: it is theirs from now on */
+document.querySelectorAll('.seg[data-f="idl"]').forEach(g => g.addEventListener('click', () => { DEV.autoId = null; }));
 async function devPrep(udid) {
   DEV_ACT = true; DEV.note = null;
   let r = null; try { r = await (await fetch(DEV.url.replace('/etat', '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify({ ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value }), signal: AbortSignal.timeout(240000) })).json(); } catch {}
   /* it may restart by itself: it stays the device of the parcel it filled, so it does not fill the next one when it comes back */
   DEV.keep.set(udid, Date.now() + 5 * 60e3);
+  if (r && r.vientActif) { const t = devFreed(udid); if (t) r.message += ' ' + t; }
   DEV_ACT = false; if (DEV.last) devShow(DEV.last);   /* the button comes back at once, not at the next reading */
   return r;
 }
@@ -1548,8 +1571,8 @@ async function devAuto(d) {
   if (DEV_ACT || !d.udid) return; const a = aGet(AKEY);
   if (d.state === 'pret' && $('#qrBox').classList.contains('dock')) qrHide();   /* the Samsung is gone, an iPhone took its place */
   if (d.state === 'android') { if (a.qr && $('#devRow').offsetParent && devTurn('qr ' + d.udid) && await aMine('qr ' + d.udid)) await qrShow(d.udid); return; }
-  /* only an erased device (« Non activé »); its IMEI is read first, 3uTools must be closed, and Apple refuses when « Localiser » is on */
-  if (!a.act || d.state !== 'pret' || d.activation !== 'Unactivated' || !/^iPhone|^iPad/.test(d.productType || '') || d.conflit || d.fmip === true || d.attendImei) return;
+  /* only an erased device (« Non activé »); its IMEI is read first, 3uTools must be closed. With « Localiser » on it is tried too: Apple refuses if the lock is real, and nothing changes */
+  if (!a.act || d.state !== 'pret' || d.activation !== 'Unactivated' || !/^iPhone|^iPad/.test(d.productType || '') || d.conflit || d.attendImei) return;
   if (!devTurn('act ' + d.udid) || !await aMine('act ' + d.udid) || DEV_ACT) return;
   DEV_ACT = true; devShow(d);
   const r = await devPrep(d.udid);
@@ -1559,6 +1582,7 @@ $('#dev').addEventListener('click', async e => {
   if (!e.target.closest('#devRead') || DEV_ACT) return;
   e.target.disabled = true; try { await fetch(DEV.url.replace('/etat', '/relire'), { cache: 'no-store', signal: AbortSignal.timeout(8000) }); } catch {}
 });
+$('#dev').addEventListener('click', e => { if (e.target.closest('#devBase') && ST.state === 'edit' && !SEG.idl) { dpPick('无基带'); if (DEV.last) devShow(DEV.last); } });
 $('#dev').addEventListener('click', e => {
   if (!e.target.closest('#devUse') || ST.state !== 'edit' || !DEV.last) return;
   const d = DEV.last; DEV.wait.delete(d.udid); DEV.used.set(d.udid, ST.cur.code); $('#fImei').value = d.imei || d.sn; const m = lookImei(); checkInfo(m || 'IMEI remplacé par celui de l’appareil branché.'); setState('edit'); devShow(d);
@@ -3267,6 +3291,7 @@ const D = {
   'Afficher le QR des Samsung / Android': '自动显示三星 / 安卓二维码', 'Le QR contient le mot de passe du Wi-Fi : il se ferme tout seul après 5 min.': '二维码里含有 Wi-Fi 密码：5 分钟后自动关闭。',
   'Samsung / Android remis à zéro': '已恢复出厂设置的三星 / 安卓', 'Sur l’écran de bienvenue, tape 6 fois au même endroit, puis scanne ce QR.': '在欢迎界面同一位置点 6 下，然后扫描这个二维码。',
   'QR non affiché : pas de Wi-Fi. Mets son nom et son mot de passe dans « Réglages ».': '二维码未显示：没有 Wi-Fi。请在“设置”里填写 Wi-Fi 名称和密码。',
+  'Pas de réseau (无基带)': '无基带', 'Peut être un reste : si Apple accepte l’activation, il n’y a pas de blocage.': '可能只是残留记录：如果 Apple 接受激活，就没有锁。',
   'IMEI pas encore lu, nouvel essai…': 'IMEI 尚未读取，正在重试…', 'Relire l’IMEI': '重新读取 IMEI', 'Mettre ce SN': '填入这个序列号',
   'QR de configuration Samsung / Android': '三星 / 安卓设置二维码', 'Passer la configuration': '跳过设置', 'Passer la configuration (QR)': '跳过设置（二维码）', 'Non activé': '未激活', 'Localiser activé': '“查找”已开启', 'Localiser désactivé': '“查找”已关闭',
   'Configurer un Samsung / Android remis à zéro': '设置已恢复出厂的三星 / 安卓', '(méthode officielle Google « Android Enterprise »)': '（谷歌官方“Android Enterprise”方法）',
@@ -3318,7 +3343,7 @@ const R = [
   [/^Mauvais code-barres : « (.+) » est un code de tri \/ une référence, pas le n° de suivi\. Pour DHL, scanne le code-barres du bas.*$/, '条码扫错了：「$1」是分拣码或参考号，不是物流单号。DHL 请扫描下面标着「(J) JD01…」的条码。'],
   // « Passer la configuration » : la question, puis les réponses du lecteur
   [/^Activer l’iPhone et passer tous ses écrans de démarrage \(comme 3uTools\) \?\nÀ faire seulement sur un iPhone remis à zéro, qui sera formaté après les tests\./, '激活这台 iPhone 并跳过所有开机设置（和 3uTools 一样）？\n只能用于已恢复出厂设置、检测后还会再抹掉的 iPhone。'],
-  [/« Localiser » est activé : Apple refusera sûrement\./, '“查找”已开启：Apple 很可能会拒绝。'], [/\nWi-Fi : (?:celui du PC, s’il en a un|Wi-Fi 名称 \(celui du PC\))$/, '\nWi-Fi：用本电脑的（如果有）'], [/\nWi-Fi : (.+) \(celui du PC\)$/, '\nWi-Fi：$1（本电脑的）'],
+  [/« Localiser » est activé : si c’est un vrai blocage, Apple refusera\. Si c’est un reste, l’activation passera\./, '“查找”已开启：如果真的有锁，Apple 会拒绝；如果只是残留记录，激活会成功。'], [/\nWi-Fi : (?:celui du PC, s’il en a un|Wi-Fi 名称 \(celui du PC\))$/, '\nWi-Fi：用本电脑的（如果有）'], [/\nWi-Fi : (.+) \(celui du PC\)$/, '\nWi-Fi：$1（本电脑的）'],
   [/Configuration initiale faite : l['’]iPhone arrive sur l['’]écran d['’]accueil \(il peut redémarrer\)\./, '初始设置已完成：iPhone 会进入主屏幕（可能会重启）。'], [/ Wi-Fi « (.+?) » installé\./, ' Wi-Fi“$1”已设置。'],
   [/ Le Wi-Fi n['’]a pas pu être installé : connecte-le à la main\./, ' Wi-Fi 没有设置成功：请手动连接。'], [/ Wi-Fi non installé \(certificat de supervision impossible à créer\)\./, ' Wi-Fi 没有设置（无法创建监管证书）。'],
   [/La configuration automatique n['’]a pas marché/, '自动设置没有成功'], [/ \(bloqué par iCloud \?\)/, '（被 iCloud 锁住？）'], [/Impossible : l['’]iPhone n['’]est plus sur l['’]écran « Bonjour » \(il faut qu['’]il soit remis à zéro\)/, '无法完成：iPhone 已经不在“你好”界面（需要先恢复出厂设置）'],
@@ -3374,6 +3399,9 @@ const R = [
   [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
   [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
   [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
+  [/IMEI illisible : carte mère peut-être en panne\. Regarde la boîte ou le tiroir SIM\./g, 'IMEI 无法读取：主板可能有故障。请看盒子或 SIM 卡托。'],
+  [/ ?Pas de blocage iCloud : ID décoché\./, ' 没有 iCloud 锁：已取消勾选 ID。'],
+  [/ ?Pas de blocage iCloud : le colis (\S+) est noté avec ID, corrige-le avec « Modifier »\./, ' 没有 iCloud 锁：包裹 $1 已登记为有 ID，请用“修改”更正。'],
   [/IMEI pas encore lu : il se mettra tout seul\./g, 'IMEI 尚未读取：读到后会自动填入。'],
   [/IMEI non lu \(pilote USB Samsung absent sur ce PC \?\) : tape \*#06# sur le téléphone et scanne-le, ou scanne la boîte\./, 'IMEI 未读取（这台电脑可能没装三星 USB 驱动）：在手机上输入 *#06# 后扫描，或扫描盒子。'],
   [/IMEI non lu : tape \*#06# sur le téléphone et scanne-le, ou scanne la boîte\./, 'IMEI 未读取：在手机上输入 *#06# 后扫描，或扫描盒子。'], [/^Mettre cet IMEI à la place$/, '换成这个 IMEI'], [/^Mettre ce SN à la place$/, '换成这个序列号'],

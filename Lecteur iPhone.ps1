@@ -435,11 +435,11 @@ function Prepare-Device {
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'Il faut go-ios pour ça.' } }
   Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Configuration initiale de ' + $c.productType + ' ...') -ForegroundColor Cyan
-  $raw = [ordered]@{}
+  $raw = [ordered]@{}; $vientActif = $false
   if ($c.activation -ne 'Activated') {
     $ra = Run $GoIos "activate --udid=$($c.udid)" 90000
     $raw.activate = $ra; $script:Raw = $raw
-    $actTxt = ($ra.out + ' ' + $ra.err)
+    $actTxt = ($ra.out + ' ' + $ra.err); $rChk = $null
     if ($ra.code -ne 0 -or $actTxt -match '(?i)"level":"(error|fatal)"|failed|error:') {
       $rChk = Run $GoIos "info --udid=$($c.udid)" 15000
       $actState = Find-Val (Parse-Json $rChk.out) 'ActivationState'
@@ -454,6 +454,9 @@ function Prepare-Device {
         return [ordered]@{ ok = $false; message = $why; detail = $am }
       }
     }
+    # Apple vient d'accepter l'activation (relu sur l'appareil) : pas de blocage iCloud, même si « Localiser » est encore écrit dans sa mémoire
+    if (-not $rChk) { $rChk = Run $GoIos "info --udid=$($c.udid)" 15000 }
+    $vientActif = ($c.activation -eq 'Unactivated' -and (Find-Val (Parse-Json $rChk.out) 'ActivationState') -eq 'Activated')
   }
   $wifi = $null; try { if ($script:Body) { $wifi = $script:Body | ConvertFrom-Json } } catch {}
   if (-not $wifi -or -not $wifi.ssid) { $pw = Get-PcWifi; if ($pw -and $pw.pwd) { $wifi = [pscustomobject]$pw } }   # rien de réglé dans la page : le Wi-Fi du PC
@@ -482,13 +485,13 @@ function Prepare-Device {
   if ($prepOk) {
     Write-Host '           Écrans de démarrage passés.' -ForegroundColor Green
     Write-Host ('          ' + $wifiMsg) -ForegroundColor Green
-    return [ordered]@{ ok = $true; message = 'Configuration initiale faite : l''iPhone arrive sur l''écran d''accueil (il peut redémarrer).' + $wifiMsg }
+    return [ordered]@{ ok = $true; vientActif = $vientActif; message = 'Configuration initiale faite : l''iPhone arrive sur l''écran d''accueil (il peut redémarrer).' + $wifiMsg }
   }
   Write-Host ('           Échec : ' + $m) -ForegroundColor Red
   $why = 'La configuration automatique n''a pas marché'
   if ($txt -match '(?i)lock|iCloud|activation') { $why = 'Impossible : l''iPhone n''a pas pu être activé (bloqué par iCloud ?)' }
   elseif ($txt -match '(?i)setup|already|cloud\s*config') { $why = 'Impossible : l''iPhone n''est plus sur l''écran « Bonjour » (il faut qu''il soit remis à zéro)' }
-  return [ordered]@{ ok = $false; message = $why; detail = $m }
+  return [ordered]@{ ok = $false; vientActif = $vientActif; message = $why; detail = $m }
 }
 
 # ================= Tests appareils : diagnostic USB (/diag) et page de tests sur le téléphone (/test-mobile) =================
