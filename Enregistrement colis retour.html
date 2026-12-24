@@ -457,7 +457,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.24-5';
+const VERSION = '2026.12.24-6';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -928,12 +928,15 @@ function acRender() {
   const q = $('#fSku').value.trim().toLowerCase(), box = $('#ac');
   if (!q || !ST.x) { box.style.display = 'none'; return; }
   const w = q.split(/\s+/).filter(Boolean), alts = w.map(skuAlts);
+  /* is it the phone that was typed? (« 13 pro 512 » is not a Redmi Note 13 Pro+, « 16 » is not a 16E). An empty parcel is never one */
+  const tp = typedPh(q), C = ST.x.phOf || (ST.x.phOf = new Map()), isTp = s => { if (!tp || /空包裹|未拆封/.test(s)) return false; if (!C.has(s)) C.set(s, phone(s)); const z = C.get(s); return !!z && z.b === tp.b && phSame(z.m, tp.m) && !(z.g && tp.g && z.g !== tp.g); };
   const hits = [...ST.x.skus, ...ordSkus(ST.x)].filter(o => alts.every(a => a.some(x => x instanceof RegExp ? x.test(o.ks || o.k) : (o.ks || o.k).includes(x))))
     /* « 15 pro » first shows the 15 Pro, before the 15 Pro Max / Plus / mini, then the most used */
-    .map(o => ({ o, extra: ['pro', 'max', 'plus', 'mini', 'ultra'].filter(m => new RegExp('\\b' + m + '\\b').test(o.k) && !w.includes(m)).length }))
-    .sort((a, b) => a.extra - b.extra || b.o.n - a.o.n).map(x => x.o).slice(0, 40);
+    .map(o => ({ o, extra: ['pro', 'max', 'plus', 'mini', 'ultra'].filter(m => new RegExp('\\b' + m + '\\b').test(o.k) && !w.includes(m)).length, tel: isTp(o.s) }))
+    .sort((a, b) => b.tel - a.tel || a.extra - b.extra || b.o.n - a.o.n).map(x => x.o).slice(0, 40);
   const exact = ST.x.skus.some(o => o.k === q || o.alt?.some(a => a.toLowerCase() === q));
   const nw = typedNew(q); for (const o of nw) if (!hits.some(h => h.s === o.s)) hits.push(o);
+  if (tp) hits.sort((a, b) => isTp(b.s) - isTp(a.s));
   AC.items = hits.map(o => o.s); if (!exact) AC.items.push(null);
   if (AC.i >= AC.items.length) AC.i = AC.items.length - 1;
   /* what Enter takes when no line was chosen with the arrows: the SKU typed in full, else the first line; shown as chosen */
@@ -941,8 +944,8 @@ function acRender() {
   AC.def = same ? AC.items.indexOf(same.s) : 0;
   /* no colour typed and several to choose from: Enter does not choose one by itself, it shows the first line, then ↑ ↓ and Enter */
   const cs = new Set(hits.map(o => colKey(o.s)).filter(Boolean)); if (!same && cs.size > 1 && nw.miss) AC.def = -1; else if (!same && cs.size > 1 && !phCol(q) && !(typedPh(q) || {}).c && !w.some(t => SKU_SYN[t] && !/^(vide|montre|tablette|ordi)$/.test(t))) AC.def = -1;
-  /* client whose SKUs are typed by hand (own): Enter never takes another phone, it keeps what was typed */
-  if (!same && !exact && phIdx(ST.x).own) { const p = typedPh(q); if (p) { const k = hits.findIndex(h => { const z = phone(h.s); return !!z && z.b === p.b && phSame(z.m, p.m) && !(z.g && p.g && z.g !== p.g); }); if (k < 0) AC.def = AC.items.length - 1; else if (AC.def === 0) AC.def = k; } }
+  /* Enter never takes another phone than the one typed: only another one is known → nothing is chosen (own: what was typed is kept); the right one is new and others look like it → shown, a 2nd Enter takes it */
+  if (tp && !same && hits.length) { const ok = isTp(hits[0].s); if (!ok) AC.def = !exact && phIdx(ST.x).own ? AC.items.length - 1 : -1; else if (AC.def === 0 && hits[0].neu && hits.some(h => !isTp(h.s))) AC.def = -1; }
   const cur = AC.i < 0 ? AC.def : AC.i;
   box.innerHTML = hits.map((o, i) => `<div data-i="${i}" class="${i === cur ? 'on' : ''}${o.neu ? ' neu' : ''}"><span>${esc(o.s)}${zhWords(o.s) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(o.s))})</em>` : ''}</span><small>${o.neu ? 'nouveau' : o.ord ? 'commandes' : o.n + '×'}</small></div>`).join('')
     + (exact ? '' : `<div data-i="${hits.length}" class="new ${cur === hits.length ? 'on' : ''}">Nouveau SKU : « ${esc($('#fSku').value.trim())} »</div>`);
