@@ -126,7 +126,12 @@ html:not([lang=zh-CN]) .zhOnly{display:none!important}
 #cols button{font-size:13px;font-weight:500;padding:7px 12px}
 #cols button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
 #cols button.on::before{content:"✓ "}
-#sugg #sgMore{border-color:var(--line);color:var(--muted)}
+#sugg #sgMore,#cols #colMore{border-color:var(--line);color:var(--muted)}
+#sugg small,#cols small{font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+#sugg .neu,#cols .neu{border-style:dashed}
+#rowCol.todo #cols button{border-color:var(--accent);color:var(--accent)}
+#rowCol.todo #cols #colMore{border-color:var(--line);color:var(--muted)}
+.ac div.neu small{color:var(--accent)}
 .ac{display:none;position:absolute;z-index:10;left:0;right:0;top:48px;background:var(--surface);border:1px solid var(--field);border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,.18);max-height:320px;overflow:auto;padding:4px}
 .ac div{padding:8px 10px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
 .ac div.on,.ac div:hover{background:var(--accent-soft)}
@@ -317,7 +322,7 @@ td.sku{white-space:normal}
         <div class="row"><label for="fImei">IMEI / SN</label><div class="acw"><input id="fImei" autocomplete="off" disabled placeholder="Ou le n° de suivi s’il n’y en a pas"><span id="sImei" class="st"></span></div></div>
         <div class="row"><label for="fSku">Modèle (SKU)</label><div class="acw"><input id="fSku" autocomplete="off" disabled placeholder="Tape par ex. s22 128 black, puis choisis dans la liste"><span id="sSku" class="st"></span><div id="ac" class="ac"></div><div id="skuTr" class="zht frOnly noi18n" style="display:none"></div></div></div>
         <div class="row" id="suggRow" style="display:none"><span></span><div id="sugg" class="seg"></div></div>
-        <div class="row" id="rowCol" hidden><span class="lb">Couleur</span><div><div id="cols" class="opts noi18n"></div><div class="mut">Couleur de la commande déjà choisie : change-la si ce n’est pas la bonne.</div></div></div>
+        <div class="row" id="rowCol" hidden><span class="lb">Couleur</span><div><div id="cols" class="opts noi18n"></div><div class="mut">SKU de la commande : <b id="colSku" class="noi18n"></b>. Clique la couleur que tu vois sur l’appareil.</div></div></div>
         <div class="row" id="devRow" style="display:none"><span class="lb">Appareil branché</span><div id="dev" class="mut"></div></div>
         <div id="qrSlot"></div>
         <div class="row" id="rowCar" hidden><label for="fCar">Transporteur</label><select id="fCar" disabled></select></div>
@@ -447,7 +452,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.24-2';
+const VERSION = '2026.12.24-3';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -552,7 +557,7 @@ function recode(code) {
   const r = e.rowNum ? ST.x.rows.find(r => r._r === e.rowNum && !String(r[ST.x.map.code] || '').trim() && norm(r[ST.x.map.trk]) === norm(e.trk)) : null;
   if (r) a.rowVals = Array.from(r, v => v ?? ''); else { delete a.rowNum; delete a.rowVals; }
   DB.list = DB.list.filter(x => x !== e); DB.used = DB.used.filter(c => c !== code); (DB.del || (DB.del = {}))[code] = now; useCode(n); DB.list.push(a); saveAll(); if (DEV.autoId.has(code)) { DEV.autoId.set(n, DEV.autoId.get(code)); DEV.autoId.delete(code); }
-  ST.mod = null; ST.pr = null; ST.pre = null; ST.trkDone = ''; ST.note = ''; ST.warn = []; ST.auto = ''; ST.af = {}; FOLD.t2 = FOLD.car = false; CARAUTO = false; CARMAN = true;
+  ST.mod = null; ST.pr = null; ST.pre = null; ST.trkDone = ''; ST.note = ''; ST.warn = []; ST.auto = ''; ST.sg = null; ST.amb = []; ST.sgCmd = false; ST.af = {}; FOLD.t2 = FOLD.car = false; CARAUTO = false; CARMAN = true;
   $('#fSku').value = a.sku || ''; $('#fImei').value = a.imei || ''; $('#fTrk').value = a.trk || ''; $('#fTrk2').value = a.trk2 || ''; $('#fOrd').value = a.ord || ''; setCar(a.car || ''); $('#fDate').value = a.date || today();
   SEG.idl = a.idl || ''; SEG.pw = a.pw || ''; SEG.dp = (a.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
   ST.cur = a; ST.last = a; setState('printed'); renderList(); printLabel(a);
@@ -918,17 +923,21 @@ function acRender() {
   const q = $('#fSku').value.trim().toLowerCase(), box = $('#ac');
   if (!q || !ST.x) { box.style.display = 'none'; return; }
   const w = q.split(/\s+/).filter(Boolean), alts = w.map(skuAlts);
-  const hits = ST.x.skus.filter(o => alts.every(a => a.some(x => x instanceof RegExp ? x.test(o.ks || o.k) : (o.ks || o.k).includes(x))))
+  const hits = [...ST.x.skus, ...ordSkus(ST.x)].filter(o => alts.every(a => a.some(x => x instanceof RegExp ? x.test(o.ks || o.k) : (o.ks || o.k).includes(x))))
     /* « 15 pro » first shows the 15 Pro, before the 15 Pro Max / Plus / mini, then the most used */
     .map(o => ({ o, extra: ['pro', 'max', 'plus', 'mini', 'ultra'].filter(m => new RegExp('\\b' + m + '\\b').test(o.k) && !w.includes(m)).length }))
     .sort((a, b) => a.extra - b.extra || b.o.n - a.o.n).map(x => x.o).slice(0, 40);
   const exact = ST.x.skus.some(o => o.k === q || o.alt?.some(a => a.toLowerCase() === q));
+  const nw = typedNew(q); for (const o of nw) if (!hits.some(h => h.s === o.s)) hits.push(o);
   AC.items = hits.map(o => o.s); if (!exact) AC.items.push(null);
   if (AC.i >= AC.items.length) AC.i = AC.items.length - 1;
   /* what Enter takes when no line was chosen with the arrows: the SKU typed in full, else the first line; shown as chosen */
-  const same = ST.x.skus.find(o => o.k === q || o.alt?.some(a => a.toLowerCase() === q)); AC.def = same ? AC.items.indexOf(same.s) : 0;
+  const same = ST.x.skus.find(o => o.k === q || o.alt?.some(a => a.toLowerCase() === q)) || hits.find(o => o.s.toLowerCase() === q); if (same && !AC.items.includes(same.s)) { hits.unshift(same); AC.items.unshift(same.s); }
+  AC.def = same ? AC.items.indexOf(same.s) : 0;
+  /* no colour typed and several to choose from: Enter does not choose one by itself, it shows the first line, then ↑ ↓ and Enter */
+  const cs = new Set(hits.map(o => colKey(o.s)).filter(Boolean)); if (!same && cs.size > 1 && nw.miss) AC.def = -1; else if (!same && cs.size > 1 && !phCol(q) && !(typedPh(q) || {}).c && !w.some(t => SKU_SYN[t] && !/^(vide|montre|tablette|ordi)$/.test(t))) AC.def = -1;
   const cur = AC.i < 0 ? AC.def : AC.i;
-  box.innerHTML = hits.map((o, i) => `<div data-i="${i}" class="${i === cur ? 'on' : ''}"><span>${esc(o.s)}${zhWords(o.s) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(o.s))})</em>` : ''}</span><small>${o.n}×</small></div>`).join('')
+  box.innerHTML = hits.map((o, i) => `<div data-i="${i}" class="${i === cur ? 'on' : ''}${o.neu ? ' neu' : ''}"><span>${esc(o.s)}${zhWords(o.s) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(o.s))})</em>` : ''}</span><small>${o.neu ? 'nouveau' : o.ord ? 'commandes' : o.n + '×'}</small></div>`).join('')
     + (exact ? '' : `<div data-i="${hits.length}" class="new ${cur === hits.length ? 'on' : ''}">Nouveau SKU : « ${esc($('#fSku').value.trim())} »</div>`);
   box.style.display = 'block';
 }
@@ -943,7 +952,7 @@ $('#fSku').addEventListener('keydown', e => {
   if ($('#ac').style.display !== 'block') return;
   if (e.key === 'ArrowDown') { AC.i = Math.min(AC.items.length - 1, AC.i + 1); acRender(); e.preventDefault(); }
   else if (e.key === 'ArrowUp') { AC.i = Math.max(0, AC.i - 1); acRender(); e.preventDefault(); }
-  else if (e.key === 'Enter') { acPick(AC.i >= 0 ? AC.i : AC.def); e.preventDefault(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (AC.i < 0 && AC.def < 0) { AC.i = 0; acRender(); } else acPick(AC.i >= 0 ? AC.i : AC.def); }
   else if (e.key === 'Escape') $('#ac').style.display = 'none';
 });
 $('#ac').addEventListener('mousedown', e => { const d = e.target.closest('[data-i]'); if (d) { e.preventDefault(); acPick(+d.dataset.i); } });
@@ -1021,7 +1030,7 @@ function dpFreq(x, mp) {
 /* « Colis vide »: SKU = 空包裹, or 空包裹（SKU attendu） when a SKU was already chosen; a second click puts it back */
 $('#bEmpty').addEventListener('click', () => {
   if (ST.state !== 'edit') return; const f = $('#fSku'), v = f.value.trim(), m = v.match(/^空包裹(?:[（(](.*)[）)])?$/);
-  f.value = m ? (m[1] || '') : (v ? `空包裹（${v}）` : '空包裹');
+  const w = v || ST.auto; f.value = m ? (m[1] && m[1] !== ST.auto ? m[1] : '') : (w ? `空包裹（${w}）` : '空包裹');
   $('#ac').style.display = 'none'; f.dispatchEvent(new Event('input')); setState('edit');
   if (!m) msg('Colis vide : la ligne aura 空包裹 dans 型号, sans 在库 ni 无id. Imprime l’étiquette si tu veux la coller sur le colis, puis clique « Copier pour le WPS ».', 'ok');
   focusNext();
@@ -1206,7 +1215,7 @@ const COLW = {   /* colour words of the SKU keys (English, pinyin) → French, C
 const COLA = { hei: 'black', bai: 'white', lan: 'blue', hui: 'gray', jin: 'gold', yin: 'silver', lv: 'green', fen: 'pink', zi: 'purple', hong: 'red', violet: 'purple', '自然': 'natural' };   /* same colour, other word */
 const colSplit = key => { const T = String(key || '').split(' ').filter(Boolean), c = [...new Set(T.filter(t => COLW[t]).map(t => COLA[t] || t))].sort(); return { base: T.filter(t => !COLW[t]).join(' '), col: c.join(' ').replace(/\bpink red\b/, 'pink') }; };   /* 粉红 = pink */
 /* one plain colour word: its name; two (watch + strap, « blue mist »…): the whole SKU, so nothing is ambiguous */
-const colLabel = (o, i) => COLW[o.col] ? COLW[o.col][i] : o.s;
+const colLabel = (o, i) => (COLW[o.col] || PH_TWO[o.col] || [o.s, o.s])[i];
 /* one SKU per colour first (the most used), the other spellings after */
 function colFirst(L) {
   const seen = new Set(), a = [], b = [];
@@ -1228,28 +1237,219 @@ function colOptions(sku) {
 }
 function colRow() {
   const box = $('#cols'), v = $('#fSku').value.trim();
-  if (ST.colFor !== ST.auto) { ST.colFor = ST.auto; ST.colOpt = ST.auto ? colOptions(ST.auto) : []; }
-  const L = ST.colOpt || [], on = ST.state === 'edit' && !ST.mod && L.length > 1 && L.some(o => o.s === v);
-  $('#rowCol').hidden = !on; if (!on) return;
-  setHtml(box, L.map(o => `<button type="button" data-s="${esc(o.s)}" title="${esc(o.s)}" aria-pressed="${o.s === v}"${o.s === v ? ' class="on"' : ''}><span class="frOnly">${esc(colLabel(o, 0))}${!COLW[o.col] && zhWords(o.s) ? ` <em class="zht">(${esc(zhWords(o.s))})</em>` : ''}</span><span class="zhOnly">${esc(colLabel(o, 1))}</span></button>`).join(''));
+  if (ST.colFor !== ST.auto || ST.colX !== ST.x) { ST.colFor = ST.auto; ST.colX = ST.x; ST.colMore = false; ST.colOpt = ST.auto ? colAll(ST.auto) : []; }
+  const L = ST.colOpt || [], on = ST.state === 'edit' && !ST.mod && !!ST.auto && (!v || L.some(o => o.s === v));
+  $('#rowCol').hidden = !on; $('#rowCol').classList.toggle('todo', on && !v); if (!on) return;
+  const T = (fr, zh) => ` <small><span class="frOnly">${fr}</span><span class="zhOnly">${zh}</span></small>`, far = L.filter(o => o.far && o.s !== v), near = ST.colMore ? L : L.filter(o => !far.includes(o));
+  setHtml($('#colSku'), esc(ST.auto));
+  setHtml(box, near.map(o => `<button type="button" data-s="${esc(o.s)}" title="${esc(o.s)}" aria-pressed="${o.s === v}" class="${o.s === v ? 'on' : ''}${o.neu ? ' neu' : ''}"><span class="frOnly">${esc(colLabel(o, 0))}${!COLW[o.col] && !PH_TWO[o.col] && zhWords(o.s) ? ` <em class="zht">(${esc(zhWords(o.s))})</em>` : ''}</span><span class="zhOnly">${esc(colLabel(o, 1))}</span>${o.cmd ? T('commande', '订单') : o.neu ? T('nouveau', '新') : ''}</button>`).join('')
+    + (far.length && !ST.colMore ? `<button type="button" id="colMore"><span class="frOnly">Autre couleur</span><span class="zhOnly">其他颜色</span></button>` : ''));
 }
-$('#cols').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; for (const a of [ST.af.trk, ST.af.imei]) if (a && a['#fSku'] === $('#fSku').value) a['#fSku'] = b.dataset.s;   /* another colour of the same model */
+$('#cols').addEventListener('click', e => { if (e.target.closest('#colMore')) { ST.colMore = true; colRow(); return; } const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; for (const a of [ST.af.trk, ST.af.imei]) if (a && a.auto === ST.auto) a['#fSku'] = b.dataset.s;   /* chosen for this number: taken back with it */
   $('#fSku').value = b.dataset.s; checkInfo(); setState('edit'); goNext(); });
 
+/* ---------- which phone a SKU speaks of, whatever its spelling (« iphone14pro 128GB 黑色 », « 13PM 256 蓝色 », « S23FE 128 黑 », « GG 8P 128 black »), and
+   the SKU a client would write for a phone or a colour its Excel does not have yet (asked on 24/12: not every colleague can type Chinese) ---------- */
+const PH_NO = /ipad|macbook|watch|airpod|pencil|(?<![a-z])(?:tab|redmi|xiaomi|poco|oneplus|honor|huawei|moto|oppo|vivo|realme|sony|mi)(?![a-z])|空包裹|平板|手表|小米|红米|一加|华为|荣耀|手柄|耳机|显示器|^[a-z]\d+-\d+-\d+/i;
+const PH_V = { ip: { pm: 'promax', promax: 'promax', pro: 'pro', p: 'pro', plus: 'plus', plu: 'plus', '+': 'plus', mini: 'mini', max: 'max', e: 'e', 2: '2', 2020: '2', 3: '3', 2022: '3' },
+  sm: { ultra: 'ultra', u: 'ultra', plus: 'plus', p: 'plus', '+': 'plus', fe: 'fe', edge: 'edge', e: 'edge', s: 's' }, px: { proxl: 'proxl', pxl: 'proxl', profold: 'fold', fold: 'fold', pro: 'pro', p: 'pro', xl: 'xl', a: 'a' } };
+const PH_REG = { ll: 'll', us: 'll', '美版': 'll', '3j': '3j', jp: '3j', '日版': '3j', cn: 'cn', ch: 'cn', '国行': 'cn', hk: 'hk', zp: 'hk', '港版': 'hk', kh: 'kh', '韩版': 'kh', uk: 'uk', eu: 'eu', '欧版': 'eu', fr: 'fr' };
+const PH_IP = /^(1[1-9]|[6-8]|xs|xr|x|se|air)([\s_-]*)(pro[\s_-]*max|pm|pro|plus|plu|p|\+|mini|max|e|(?:20(?:20|22)|[23])(?!\d))?(?![a-z])/,
+  PH_FF = /^(?:z[\s_-]*)?(fold|flip)[\s_-]*(\d)(?!\d)/, PH_S = /^s(\d{1,2})([\s_-]*)(ultra|u|plus|p|\+|fe|edge|e)?(?![a-z])/, PH_N = /^note[\s_-]*(\d{1,2})([\s_-]*)(ultra|u|plus|\+)?(?![a-z])/, PH_A = /^a(\d{2})()(s|e)?(?![a-z\d])/,
+  PH_PX = /^(10|[5-9])([\s_-]*)(pro[\s_-]*xl|p[\s_-]*xl|pro[\s_-]*fold|fold|pro|p|xl|a)?(?![a-z])/;
+/* colour words as written in the Excels; two words side by side are one colour (« bleu nuit », « deep purple ») */
+const PH_CW = ['黑', '白', '蓝', '兰', '灰', '金', '银', '绿', '粉', '紫', '红', '黄', '橙', '棕', '青', '米', '午夜', '星光', '石墨', '远峰', '苍岭', '暗', '深空', '深', '浅', '天', '冰', '雾', '海', '原', '自然', '沙漠', '群青', '薰衣草', '鼠尾草', '宇宙', '钛', '薄荷', '珊瑚', '奶油', '曜石', '云'].join('|');
+const PH_CL = new RegExp('(?:(?:' + PH_CW + ')+色?(?:钛金属)?)|(?<![a-z])(?:' + ['space ?(?:black|gr[ae]y)', 'sierra ?blue', 'alpine ?green', 'deep ?purple', 'black', 'white', 'write', 'blue', 'gr[ae]y', 'gold', 'glod', 'silver', 'green', 'pink', 'purple', 'red', 'yellow', 'orange', 'natural', 'desert', 'midnight', 'starlight', 'graphite', 'ultramarine', 'teal', 'lavender', 'sage', 'mint', 'cream', 'violet', 'lime', 'navy', 'coral', 'beige', 'obsidi[ae]n', 'hazel', 'porcelaine?', 'ice ?blue', 'icy', 'light', 'dark', 'deep', 'cosmic', 'cloud', 'sky', 'mist', 'phantom', 'titanium', 'noire?', 'blanche?', 'blanc', 'bleue?', 'gris', 'argent', 'or', 'verte?', 'rose', 'rouge', 'jaune', 'iris', 'bay', 'peony', 'sable', 'nuit', 'hei', 'bai', 'lan', 'hui', 'jin', 'yin', 'lv', 'fen', 'zi', 'hong'].join('|') + ')(?![a-z])', 'gi');
+/* colour as written → its key; 冰蓝 (icy blue) and 蓝 (blue) are two colours */
+const PH_CZ = [['深空黑', 'space black'], ['深空灰', 'space gray'], ['深青', 'teal'], ['青柠', 'lime'], ['海军蓝', 'navy'], ['薰衣草紫?', 'lavender'], ['鼠尾草绿?', 'sage'], ['薄荷绿?', 'mint'], ['奶油白?', 'cream'], ['曜石黑?', 'obsidian'], ['远峰蓝?', 'sierra blue'], ['苍岭绿?', 'alpine green'], ['暗紫', 'deep purple'],
+  ['米色?', 'beige'], ['珊瑚', 'coral'], ['兰', '蓝'], ['冰', 'icy'], ['天', 'sky'], ['雾', 'mist'], ['云', 'cloud'], ['浅', 'light'], ['深', 'deep'], ['宇宙', 'cosmic']].map(([a, b]) => [new RegExp(a, 'g'), ' ' + b + ' ']);
+const phCol = cs => { let t = cs; for (const [a, b] of PH_CZ) t = t.replace(a, b); return colSplit(skuKey(t.replace(/obsidien|obsidian/gi, 'obsidian').replace(/porcelaine/gi, 'porcelain').replace(/ice ?blue/gi, 'icy blue'))).col; };
+/* { b brand, m model, g storage (0 when it is not written), r region, c colour key, cs colour as written, S = the pieces to replace, ok = nothing else in it (no grade, no RAM…) } */
+const PH_MEMO = new Map();
+function phone(sku) { let p = PH_MEMO.get(sku); if (p === undefined) { p = phone0(sku); PH_MEMO.set(sku, p); } return p; }
+function phone0(sku) {
+  const s = String(sku || '').trim(); let q = s.normalize('NFKC').toLowerCase(); if (q.length !== s.length) q = s.toLowerCase(); if (!q || q.length !== s.length || PH_NO.test(q)) return null;
+  let b = '', i = 0, k = /(?<![a-z])(?:apple\s*)?(?:iphone|iphoen|ip(?=[\s-]*\d))[\s_-]*/.exec(q); if (k) b = 'ip';
+  else if ((k = /(?<![a-z])(?:(?:google|gg)[\s_-]*)?pixel[\s_-]*|(?<![a-z])(?:gg|google)[\s_-]*(?=\d)|谷歌\s*g?(?=\d)/.exec(q))) b = 'px';
+  else if ((k = /(?<![a-z])(?:samsung[\s_-]*galaxy|galaxy|samsung|ss|sm)[\s_-]*(?=[a-z])/.exec(q))) b = 'sm';
+  if (k) i = k.index + k[0].length;
+  const h = q.slice(i), cut = h.replace(/(hei|bai|lan|hui|jin|yin|lv|fen|zi|hong)(?=[-_\s]|$)/, m => ' '.repeat(m.length));   /* « S22UHei-512 » */
+  let m, mod = '', mt = null; const V = (t, m, base) => { const v = m[3] ? PH_V[t][m[3].replace(/[\s_-]/g, '')] : ''; b = t; mt = v ? { base: m[0].slice(0, m[0].length - m[2].length - m[3].length), sep: m[2], v } : { base: m[0].slice(0, m[0].length - m[2].length), sep: '', v: '' }; mod = base + (v ? ' ' + v : ''); return true; };
+  if ((b === 'ip' || !b) && (m = PH_IP.exec(cut)) && (b || (/^(?:1|se)/.test(m[1]) && /^[\s_-]*(?:[\u4e00-\u9fff]+\s*)?(?:\d+\s*(?:gb?|go)?\s*\+\s*)?(?:64|128|256|512|1\s*t|\?)/.test(cut.slice(m[0].length))))) {
+    if (/^\d$/.test(m[1]) && m[3] === 'p') m[3] = 'plus';   /* « 8P » = 8 Plus */
+    if (/^[23]|^20/.test(m[3] || '') && m[1] !== 'se') { m[0] = m[0].slice(0, m[0].length - m[3].length); m[3] = ''; }
+    V('ip', m, m[1]);
+  } else if ((b === 'px' || !b) && (m = PH_PX.exec(cut)) && (b || /^[\s_-]*(?:128|256|512|1\s*t)/.test(cut.slice(m[0].length)))) V('px', m, m[1]);
+  else if (b === 'sm' || !b) {
+    if ((m = PH_FF.exec(cut))) { b = 'sm'; mod = m[1] + m[2]; mt = { base: m[0], sep: '', v: '' }; }
+    else if ((m = PH_S.exec(cut)) && +m[1] >= 8) V('sm', m, 's' + m[1]);
+    else if ((m = PH_N.exec(cut)) && /^(8|9|10|20)$/.test(m[1])) V('sm', m, 'note' + m[1]);
+    else if ((m = PH_A.exec(cut))) V('sm', m, 'a' + m[1]);
+  }
+  if (!mod) return null;
+  const e = i + mt.base.length + (mt.v ? m[0].length - mt.base.length : 0), S = [{ t: 'M', i, e }], left = [];
+  let g = 0, c = null, r = '', ram = false; const R0 = q.slice(e);
+  const G = /(?:(\d{1,2})\s*(?:gb|g)?\s*[+\/]\s*)?(?<!\d)(16|32|64|128|256|512|1024|\?|[12](?=\s*t))(?!\d)(\s*(?:gb|go|g|to|tb|t)(?![a-z]))?/.exec(R0);
+  if (G) { const a = G.index + G[0].length - G[2].length - (G[3] || '').length; ram = !!G[1]; g = G[2] === '?' ? -1 : /t/.test(G[3] || '') ? +G[2] * 1024 : +G[2]; S.push({ t: 'G', i: e + a, e: e + G.index + G[0].length }); }
+  const free = (a, z) => !S.some(o => a < o.e && z > o.i); let x; PH_CL.lastIndex = 0;
+  while ((x = PH_CL.exec(q.slice(e)))) { const a = e + x.index, z = a + x[0].length; if (!free(a, z)) continue; if (c && /^\s*$/.test(q.slice(c.e, a))) c.e = z; else if (!c) { c = { t: 'C', i: a, e: z }; S.push(c); } }
+  const re = /(?<![a-z\d])(ll|3j|jp|cn|ch|us|uk|hk|zp|kh|eu|fr)(?![a-z\d])|美版|日版|国行|港版|韩版|欧版/g; re.lastIndex = e;
+  while ((x = re.exec(q))) if (free(x.index, x.index + x[0].length)) { r = PH_REG[x[0]]; S.push({ t: 'R', i: x.index, e: x.index + x[0].length }); break; }
+  S.sort((a, b) => a.i - b.i); let at = 0, sig = '', rest = '';
+  for (const o of S) { const l = s.slice(at, o.i); rest += ' ' + (o.t === 'M' ? '' : l); sig += l + (o.t === 'G' ? '\u0001G' + (/\d(\D*)$/.exec(s.slice(o.i, o.e)) || ['', ''])[1] + '\u0002' : '\u0001' + o.t + '\u0002'); at = o.e; }
+  rest += ' ' + s.slice(at); sig += s.slice(at);
+  const cs = c ? s.slice(c.i, c.e) : '', ck = c ? phCol(cs) : '';
+  return { b, m: mod, g, r, c: ck, cs, S, sig, mt: { base: s.slice(i, i + mt.base.length), sep: mt.v ? mt.sep : '', v: mt.v, vt: mt.v ? s.slice(i + mt.base.length + mt.sep.length, e) : '' }, ok: !ram && !/^(?:hei|bai|lan|hui|jin|yin|lv|fen|zi|hong)$/i.test(cs) && /^(?:[\s_\-,.\/|]|5g)*$/i.test(rest) };
+}
+
+/* the colours each phone was sold in; a|b = the same one, named differently by the clients (the first one when this client never wrote any of them) */
+const PH_COL = (() => { const o = {}, W = 'white|starlight|silver', K = 'black|midnight|spaceblack', G = 'black|graphite|gray|spacegray', S = 'white|silver';
+  for (const [ms, c] of [['ip 8,ip 8 plus', `black|gray|spacegray,${S},gold,red`], ['ip x', `black|gray|spacegray,${S}`], ['ip xs,ip xs max', `black|gray|spacegray,${S},gold`], ['ip xr', 'black,white,blue,yellow,coral,red'], ['ip 11', 'black,white,green,yellow,purple,red'], ['ip 11 pro,ip 11 promax', `gray|black|spacegray,${S},gold,green`],
+    ['ip se,ip se 2,ip se 3', `${K},${W},red`], ['ip 12,ip 12 mini', 'black,white,blue,green,purple,red'], ['ip 12 pro,ip 12 promax', `${G},${S},gold,blue|blue pacific`], ['ip 13,ip 13 mini', `${K},${W},blue,pink,green,red`], ['ip 13 pro,ip 13 promax', `${G},${S},gold,blue|sierrablue,green|alpinegreen`],
+    ['ip 14,ip 14 plus', `${K},${W},blue,purple,yellow,red`], ['ip 14 pro,ip 14 promax', `${K},${S},gold,purple|deeppurple`], ['ip 15,ip 15 plus', 'black,blue,green,yellow,pink'], ['ip 15 pro,ip 15 promax', 'black,white,blue,gray|natural'], ['ip 16,ip 16 plus', 'black,white,pink,green|teal,blue|ultramarine'],
+    ['ip 16 pro,ip 16 promax', 'black,white,gray|natural,gold|desert'], ['ip 16 e', 'black,white'], ['ip 17', 'black,white,blue|blue mist,purple|lavender,green|sage'], ['ip air', 'black|spaceblack,white|cloud white,gold|gold light,blue|blue sky'], ['ip 17 pro,ip 17 promax', 'silver|white,orange|cosmic orange,blue|blue deep'], ['ip 17 e', 'black,white,pink'],
+    ['sm s20,sm s20 plus', 'gray,blue,pink,black'], ['sm s20 ultra', 'black,gray,white'], ['sm s20 fe', 'blue,green,white,red,purple,orange'], ['sm s21', 'gray|black,white,purple|violet,pink'], ['sm s21 plus', 'black,silver,purple'], ['sm s21 ultra', 'black,silver'], ['sm s21 fe', 'black|gray|graphite,white,purple,green'],
+    ['sm s22,sm s22 plus', 'black,white,green,pink|gold,purple'], ['sm s22 ultra', 'black,white,green,red'], ['sm s23,sm s23 plus,sm s23 ultra', 'black,white|cream,green,purple'], ['sm s23 fe', 'black|graphite,white|cream,green|mint,purple'], ['sm s24,sm s24 plus,sm s24 ultra', 'black,gray,purple,yellow'], ['sm s24 fe', 'black|graphite,blue,gray,green|mint,yellow'],
+    ['sm s25,sm s25 plus', 'blue|navy,blue icy,silver,green|mint'], ['sm s25 ultra', 'black,gray,blue|blue gray|blue silver,white|silver'], ['sm s25 edge', 'black,silver,blue|blue icy'], ['sm s25 fe', 'black,blue|navy,blue icy,white'], ['sm s26,sm s26 plus,sm s26 ultra', 'black,white,blue|blue sky,purple'],
+    ['sm fold4', 'black,green|gray,beige|gold'], ['sm fold5', 'black,blue|blue icy,white|cream'], ['sm fold6', 'silver|gray,pink,blue|navy'], ['sm fold7', 'black,blue,silver'], ['sm flip4', 'black|graphite,purple,blue,gold|pink'], ['sm flip5', 'black|graphite,green|mint,purple|lavender,white|cream'], ['sm flip6', 'blue,silver,green|mint,yellow'], ['sm flip7', 'black,blue,red|coral'],
+    ['sm note20', 'gray|black,gold,green'], ['sm note20 ultra', 'black,gold,white'], ['px 7', 'black|obsidian,white,yellow'], ['px 7 a', 'black,white,blue'], ['px 7 pro', 'black|obsidian,white,gray|hazel'], ['px 8', 'black|obsidian,gray|hazel,pink,green|mint'], ['px 8 pro', 'black|obsidian|black obsidian,white|porcelain,blue,green|mint'], ['px 8 a', 'black|obsidian,white|porcelain,blue,green'],
+    ['px 9', 'black|obsidian,white|porcelain,pink,green'], ['px 9 pro,px 9 proxl', 'black|obsidian,white|porcelain,gray|hazel,pink'], ['px 9 a', 'black|obsidian,white|porcelain,purple,pink'], ['', 'black,white,blue,green,purple,gray']]) for (const m of ms.split(',')) o[m] = c.split(',').map(a => a.split('|'));
+  return o; })();
+const PH_ALL = ['black', 'white', 'gray', 'silver', 'blue', 'green', 'purple', 'pink', 'red', 'yellow', 'orange', 'gold'];
+/* the phones of this client, from its returns and from its orders (built once per Excel) */
+function phIdx(x) {
+  if (x.phIdx) return x.phIdx; const M = new Map(x.skus.map(o => [o.key, { s: o.s, n: o.n * 1e3, ret: true }])), O = new Map();
+  for (const e of x.idx.imei.values()) for (const [s, n] of e) O.set(s, (O.get(s) || 0) + n);
+  for (const l of (x.idx.ordAll || new Map()).values()) for (const o of l) if (o.sku && !o.imei) O.set(o.sku, (O.get(o.sku) || 0) + 1);
+  for (const [s, n] of O) { const k = skuKey(s) || s.toLowerCase(), a = M.get(k); if (a) a.n += n; else M.set(k, { s, n }); }
+  const L = [...M.values()].map(o => ({ ...o, p: phone(o.s) })).filter(o => o.p).sort((a, b) => b.n - a.n);
+  return x.phIdx = { L, ok: L.filter(o => o.p.ok && o.p.c && o.p.g > 0) };
+}
+/* the most used value */
+const phTop = (L, f) => { const c = new Map(); let b = null; for (const o of L) { const v = f(o); if (v == null || v === '') continue; const n = (c.get(v) || 0) + o.n; c.set(v, n); if (!b || n > b[1]) b = [v, n]; } return b ? b[0] : null; };
+const phSum = L => L.reduce((n, o) => n + o.n, 0);
+/* does this client write this region on this model? (LL often only since the iPhone 14) */
+function phReg(I, d) {
+  if (!d.r || d.r === '*') return false; const old = m => /^(?:1[1-3]|[5-9]|x|se)/.test(m), B = I.L.filter(o => o.p.b === d.b), A = B.filter(o => o.p.m === d.m), L = phSum(A) >= 5e3 ? A : B.filter(o => old(o.p.m) === old(d.m));
+  return phSum(L.filter(o => o.p.r === d.r)) >= phSum(L) * .1 && L.some(o => o.p.r === d.r);
+}
+const PH_DV = { promax: ' pro max', proxl: ' Pro XL', ultra: ' Ultra', plus: ' Plus', fe: ' FE', edge: ' Edge', fold: ' Pro Fold', max: ' Max' }, PH_BR = { ip: 'iPhone ', sm: 'Galaxy ', px: 'Pixel ' };
+const PH_TWO = { 'blue icy': ['Bleu glacier', '冰蓝色', 'icy blue'], 'blue mist': ['Bleu brume', '雾蓝色', 'mist blue'], 'blue sky': ['Bleu ciel', '天蓝色', 'sky blue'], 'blue deep': ['Bleu intense', '深蓝色', 'deep blue'], 'cosmic orange': ['Orange cosmique', '宇宙橙色', 'cosmic orange'], 'gold light': ['Or clair', '浅金色', 'light gold'], 'cloud white': ['Blanc nuage', '云白色', 'cloud white'], 'blue light': ['Bleu clair', '浅蓝色', 'light blue'] };
+/* the name of a colour as this client writes it */
+function phWord(I, b, sig, c, like) {
+  const zh = t => /[\u4e00-\u9fff]/.test(t || ''), S = I.ok.filter(o => o.p.b === b && (!sig || o.p.sig === sig)), Z = S.length ? S : I.ok.length ? I.ok : I.L, ex = like || phTop(Z, o => o.p.cs) || '黑色';
+  const se = like ? /色$/.test(like) : phSum(Z.filter(o => /色$/.test(o.p.cs))) * 2 >= phSum(Z.filter(o => zh(o.p.cs))), fix = t => zh(t) ? (se ? t.replace(/色?$/, '色') : t.replace(/色$/, '')) : t;   /* 黑 or 黑色: the same way everywhere */
+  const L = I.L.filter(o => o.p.c === c && zh(o.p.cs) === zh(ex)), w = phTop(L.filter(o => o.p.b === b && o.p.sig === sig), o => o.p.cs) || phTop(L.filter(o => o.p.b === b), o => o.p.cs) || phTop(L, o => o.p.cs); if (w) return fix(w);
+  const n = PH_TWO[c] || COLW[c]; if (!n) return ''; if (zh(ex)) return fix(n[1]);
+  const e = n[2] || { spaceblack: 'space black', spacegray: 'space gray', sierrablue: 'sierra blue', alpinegreen: 'alpine green', deeppurple: 'deep purple' }[c] || c, t = /^(?:noir|blanc|bleu|vert|gris|rose|rouge|violet|jaune|or|argent)/i.test(ex) ? n[0] : e;
+  return ex === ex.toUpperCase() ? t.toUpperCase() : ex === ex.toLowerCase() ? t.toLowerCase() : t.replace(/(^|\s)[a-z]/g, m => m.toUpperCase());
+}
+/* the SKU of phone d in colour c, written like this client's own SKUs */
+function phMake(I, d, c) {
+  const B = I.ok.filter(o => o.p.b === d.b), reg = phReg(I, d), A = B.filter(o => o.p.m === d.m), has = L => L.filter(o => reg ? o.p.r : !o.p.r), same = L => { const e = L.filter(o => o.p.r === d.r); return reg && e.length ? e : L; };
+  const T = [has(A), has(B)].map(same), P = phSum(T[0]) >= 3e3 || !T[1].length ? T[0] : T[1]; let sig = phTop(P, o => o.p.sig) || phTop(B, o => o.p.sig); const hr = /\u0001R\u0002/.test(sig || '');
+  if (sig && hr && !reg) sig = sig.replace(/[\s_-]*\u0001R\u0002/, ''); if (sig && !hr && reg) sig += ' \u0001R\u0002';   /* the region is written only when this device has one that the client writes */
+  const w = phWord(I, d.b, sig, c); if (!w) return '';
+  const [k, v] = d.m.split(' '), gb = d.g >= 1024 ? phTop(I.ok.filter(o => o.p.g === d.g), o => (o.s.match(/\d\s*T[A-Za-z]?/i) || [])[0]) || d.g / 1024 + 'TB' : '';
+  let mt = phTop(B.filter(o => o.p.m === d.m && o.p.sig === sig), o => o.p.mt.base + o.p.mt.sep + o.p.mt.vt) || phTop(B.filter(o => o.p.m === d.m), o => o.p.mt.base + o.p.mt.sep + o.p.mt.vt);
+  if (!mt) {
+    const fam = k.replace(/\d+$/, ''), num = (/\d+$/.exec(k) || [''])[0], bt = num && phTop(B.filter(o => o.p.m.split(' ')[0].replace(/\d+$/, '') === fam), o => o.p.mt.base.replace(/\d+(?!.*\d)/, '\u0003'));
+    mt = bt ? bt.replace('\u0003', num) : k === 'air' ? 'Air' : d.b === 'ip' && !num ? k.toUpperCase() : /^(fold|flip)/.test(k) ? 'Z ' + k[0].toUpperCase() + k.slice(1) : k.toUpperCase();
+    if (v) { const vt = phTop(B.filter(o => o.p.mt.v === v), o => o.p.mt.sep + o.p.mt.vt), sp = phTop(B.filter(o => o.p.mt.v), o => o.p.mt.sep || '-'); mt += vt || (/^[23e]$|^a$|^s$/.test(v) ? v : sp === '-' ? (PH_DV[v] || ' ' + v).slice(1) : PH_DV[v] || ' ' + v); }
+  }
+  const gu = () => { const U = I.ok.filter(o => o.p.g < 1024), c = new Map(); for (const o of U) { const u = (o.p.sig.match(/\u0001G([^\u0002]*)/) || ['', 'GB'])[1]; c.set(u, (c.get(u) || 0) + o.n); } return c.size ? [...c].sort((a, b) => b[1] - a[1])[0][0] : 'GB'; };   /* « GB », « Go », « G » or nothing */
+  if (sig && d.b === 'ip' && !/iphone|(?<![a-z])ip/i.test(sig) && !/^(?:1\d|se)/.test(k)) sig = PH_BR.ip + sig;   /* « 13 128 黑色 » is clear, « 8 128 黑色 » or « X 64 黑色 » is not */
+  if (!sig) { const u = gu(); return PH_BR[d.b] + mt + ' ' + (gb || d.g + u) + ' ' + w; }
+  return sig.replace(/\u0001([MGCR])([^\u0002]*)\u0002/g, (_, t, u) => t === 'M' ? mt : t === 'G' ? gb || d.g + (/t/i.test(u) ? gu() : u) : t === 'C' ? w : phTop(I.L.filter(o => o.p.r === d.r && o.p.sig === sig), o => o.s.slice(...(z => [z.i, z.e])(o.p.S.find(z => z.t === 'R')))) || d.r.toUpperCase());
+}
+/* the colours to propose for phone d: those this client already wrote for this model, then those it was sold in → [key, the same colour named differently, true = rare] */
+function phCols(I, d) {
+  const F = L => L.filter(o => o.p.c), A = F(I.L.filter(o => o.p.b === d.b && phSame(o.p.m, d.m))), K = F(I.L.filter(o => o.p.b === d.b && o.p.m.split(' ')[0] === d.m.split(' ')[0])), B = F(I.L.filter(o => o.p.b === d.b));
+  const Q = PH_COL[d.b + ' ' + d.m], out = [], seen = new Map(), all = phSum(A); for (const o of A) seen.set(o.p.c, (seen.get(o.p.c) || 0) + o.n);
+  for (const [c, n] of [...seen].sort((a, b) => b[1] - a[1])) { const g = (Q || []).find(a => a.includes(c)) || [c]; if (!out.some(a => a[0] === c || a[1].includes(c))) out.push([c, g, !!Q && g.length === 1 && !Q.some(a => a[0] === c) && n < all * .05]); }
+  for (const alt of Q || PH_COL['']) { if (out.some(a => alt.includes(a[0]))) continue; out.push([[A, K, B].map(L => phTop(L.filter(o => alt.includes(o.p.c)), o => o.p.c)).find(Boolean) || alt[0], alt, false]); }
+  return out;
+}
+const phSame = (a, b) => a === b || (/^se/.test(a) && /^se/.test(b) && (a === 'se' || b === 'se'));
+/* every SKU to propose for phone d. L: one per colour, the ones of the Excel first (neu: not in the Excel yet, written like the others); more: other spellings, regions, grades, rare colours */
+function phList(x, d) {
+  const I = phIdx(x), reg = phReg(I, d), E = I.L.filter(o => o.p.b === d.b && phSame(o.p.m, d.m) && (!(d.g > 0) || o.p.g === d.g || !o.p.g)), B = I.L.filter(o => o.p.b === d.b), rough = phSum(B.filter(o => !o.p.ok)) > phSum(B) * .5;   /* « S22U黑(M) »: this client always adds something */
+  const good = o => (o.p.ok || rough) && (reg ? o.p.r === d.r : !o.p.r || !d.r || o.p.r === d.r), id = o => o.c + '|' + (d.g > 0 ? '' : o.g) + (d.r ? '' : '|' + o.r), L = [], more = [];
+  for (const o of [...E].sort((a, b) => !!b.p.g - !!a.p.g)) { const a = { s: o.s, c: o.p.c, g: o.p.g, r: o.p.r, n: o.n }; (a.c && good(o) && !L.some(z => id(z) === id(a)) ? L : more).push(a); }
+  L.sort((a, b) => b.n - a.n); if (!(d.g > 0)) { more.unshift(...L.splice(12)); return { L, more }; }   /* storage not read: every storage, nothing invented */
+  const put = (T, c, alt) => { if (L.some(a => a.c === c || alt.includes(a.c)) || more.some(a => a.neu && a.c === c)) return; const s = phMake(I, d, c); if (!s) return; const k = more.findIndex(a => skuKey(a.s) === skuKey(s)); if (k >= 0) { if (T === L) L.push(...more.splice(k, 1)); } else T.push({ s, c, alt, neu: true }); };
+  const C = phCols(I, d); for (const [c, alt, far] of C) if (!far) put(L, c, alt); for (const [c, alt, far] of C) if (far) put(more, c, alt);
+  for (const c of PH_ALL) if (!C.some(a => a[1].includes(c))) put(more, c, [c]);
+  return { L, more };
+}
+/* the other colours of a SKU found by itself: the same SKU (storage, version, grade) with only the colour changed. Tablets, watches… : only when it names one colour */
+const PH_TAB = /ipad|macbook|watch|(?<![a-z])(?:tab|redmi|xiaomi|poco|oneplus)(?![a-z])|小米|红米|一加/i;
+function phOther(x, sku, has) {
+  const t = String(sku).trim(); let p = phone(t); if (p && !p.c) return [];
+  if (!p) { if (!PH_TAB.test(t) || /空包裹/.test(t)) return []; const m = [...t.matchAll(PH_CL)]; if (m.length !== 1) return []; p = { b: '', m: '', sig: '', c: phCol(m[0][0]), S: [{ t: 'C', i: m[0].index, e: m[0].index + m[0][0].length }], alone: true }; if (!p.c) return []; }
+  const I = phIdx(x), C = p.S.find(o => o.t === 'C'), out = [];
+  const add = (c, alt, far) => { if (alt.includes(p.c) || c === p.c || [...has, ...out.map(o => o.c)].some(h => h === c || alt.includes(h))) return; const w = phWord(I, p.b, p.sig, c, t.slice(C.i, C.e)); if (!w) return; const s = t.slice(0, C.i) + w + t.slice(C.e), k = x.canon && x.canon.get(skuKey(s)); out.push({ s: k || s, c, neu: !k, far: far || !!p.alone }); };
+  const Q = phCols(I, p); for (const [c, alt, far] of Q) if (!far) add(c, alt, false); for (const [c, alt, far] of Q) if (far) add(c, alt, true); for (const c of PH_ALL) if (!Q.some(a => a[1].includes(c))) add(c, [c], true);
+  return out;
+}
+/* the plugged device as a phone of this list; null: a tablet, or another make */
+const devReg2 = r => r ? PH_REG[r.toLowerCase()] || '*' : '';
+const devPh = d => { const and = d.state === 'android', n = and ? andModel(d) : IPH[d.productType] ? 'iPhone ' + IPH[d.productType] : '', p = n && phone(n + ' 128GB'); return p ? { b: p.b, m: p.m, g: and ? andGB(d) : devGB(d), r: devReg2(and ? andRegion(d) : devRegion(d)) } : null; };
+const colKey = s => (phone(s) || {}).c || colSplit(skuKey(s)).col;
+/* what to propose for the plugged device, kept for this parcel: shown again each time the SKU box is empty (24/12: it disappeared as soon as the IMEI was read or scanned) */
+function devSg(d) {
+  const and = d.state === 'android', p = devPh(d), gb = and ? andGB(d) : devGB(d), lab = and ? andModel(d) + (gb ? ' ' + gb + ' Go' : '') : devLabel(d); let L, more;
+  if (p) ({ L, more } = phList(ST.x, p));
+  else { [L, more] = colFirst(and ? andSkus(d) : ipadSkus(d)); if (L[0]) more.push(...phOther(ST.x, L[0], new Set(L.map(colKey)))); }
+  if (!L.length) L = more.splice(0, 8);
+  ST.sg = { code: ST.cur.code, udid: d.udid, full: d.state !== 'partiel', title: `SKU pour ${and ? 'ce' : 'cet'} ${lab} (choisis ${gb ? 'la couleur' : 'stockage et couleur'})`, L, more }; return L.length > 0;
+}
+/* nothing chosen yet: the SKUs of the order when there are several, else those of the plugged device */
+function sgHome() {
+  const g = ST.sg, free = ST.state === 'edit' && !ST.mod && !ST.auto && !$('#fSku').value.trim(); ST.sgCmd = false;
+  if (free && ST.amb && ST.amb.length > 1) { showSugg('SKU de cette commande', ST.amb); ST.sgCmd = true; }
+  else if (free && g && g.L.length && ST.cur && g.code === ST.cur.code) showSugg(g.title, g.L, false, g.more);
+  else $('#suggRow').style.display = 'none';
+}
+/* a SKU found by itself: put in the box only when it names no colour or when the client already wrote it on its row (sure). Otherwise the person clicks the colour */
+function autoSku(src, sku, sure) {
+  if (sure || !colKey(sku) || /^空包裹/.test(sku)) { $('#fSku').value = sku; ST.auto = ''; afPut(src, '#fSku', sku); }
+  else { ST.auto = sku; afPut(src, 'auto', sku); }
+}
+/* colours of the SKU of the order: its own, those of the Excel, then the ones not written yet (neu) */
+function colAll(sku) {
+  const out = [{ s: sku, col: colKey(sku), cmd: true }];
+  for (const o of colOptions(sku).slice(1)) { const col = colKey(o.s); if (!out.some(a => a.col === col)) out.push({ s: o.s, col }); }
+  for (const o of phOther(ST.x, sku, new Set(out.map(a => a.col)))) out.push({ s: o.s, col: o.c, neu: o.neu, far: o.far });
+  return out;
+}
+/* SKUs written in the orders only, for the search list */
+function ordSkus(x) {
+  if (x.ordSkus) return x.ordSkus; const M = new Map(), add = (s, n) => { const k = skuKey(s) || s.toLowerCase(); if (x.canon && x.canon.has(k)) return; const a = M.get(k); if (a) a.n += n; else M.set(k, { s, n }); };
+  for (const e of x.idx.imei.values()) for (const [s, n] of e) add(s, n);
+  for (const l of x.idx.ordAll.values()) for (const o of l) if (o.sku && !o.imei) add(o.sku, 1);
+  return x.ordSkus = [...M].map(([key, o]) => ({ s: o.s, n: o.n / 1e6, ord: true, key, k: o.s.toLowerCase(), ks: [o.s, key, zhSearch(o.s)].join(' | ').toLowerCase() }));
+}
+/* what is typed names a phone and its storage: the SKUs not in the Excel yet, in its own writing (« 13 pro 256 vert » → « iphone 13pro 256GB 绿色 ») */
+const FR_COL = { minuit: 'midnight', stellaire: 'starlight', 'lumière': 'starlight', lumiere: 'starlight', naturel: 'natural', mauve: 'purple', lavande: 'lavender', 'doré': 'gold', dore: 'gold', creme: 'cream', 'crème': 'cream', 'désert': 'desert', sarcelle: 'teal', outremer: 'ultramarine', marine: 'navy', menthe: 'mint', noire: 'black', blanche: 'white', bleue: 'blue', grise: 'gray', verte: 'green' };
+const typedPh = q => phone(q.split(/\s+/).map(t => FR_COL[t] || t).join(' '));
+function typedNew(q) { const p = typedPh(q); if (!p || !(p.g > 0)) return []; const { L, more } = phList(ST.x, { b: p.b, m: p.m, g: p.g, r: p.r || '*' }), N = [...(p.c ? [...L, ...more] : L)].filter(o => o.neu); const F = p.c ? N.filter(o => o.c === p.c || o.alt.includes(p.c)) : N; if (F.length || L.some(o => !o.neu && o.c === p.c)) return F; const A = L.filter(o => o.neu); A.miss = true; return A; }   /* miss: this colour does not exist for this phone, the others are shown */
+
 /* ---------- lookups: tracking → announced row / return label (order, SKU, IMEI); IMEI → SKUs of the orders sent ---------- */
-const sgBtn = s => { const g = zhWords(s); return `<button type="button" data-s="${esc(s)}">${esc(s)}${g ? ` <em class="zht frOnly noi18n">(${esc(g)})</em>` : ''}</button>`; };
-function showSugg(title, skus, byCol) {
+const sgBtn = o => { const s = o.s || o, g = zhWords(s); return `<button type="button" data-s="${esc(s)}"${o.neu ? ' class="neu"' : ''}>${esc(s)}${g ? ` <em class="zht frOnly noi18n">(${esc(g)})</em>` : ''}${o.neu ? ' <small>nouveau</small>' : ''}</button>`; };
+function showSugg(title, skus, byCol, more) {
   if (!skus.length) { $('#suggRow').style.display = 'none'; return; }
-  const [a, b] = byCol ? colFirst(skus) : [skus, []];
+  const [a, b] = more ? [skus, more] : byCol ? colFirst(skus) : [skus, []];
   $('#sugg').innerHTML = `<span class="mut" style="align-self:center">${esc(title)} :</span>` + a.map(sgBtn).join('') + (b.length ? `<button type="button" id="sgMore">+ ${b.length} autres</button>` : '') ;
   if (b.length) $('#sgMore').onclick = () => { $('#sgMore').remove(); $('#sugg').insertAdjacentHTML('beforeend', b.map(sgBtn).join('')); };
   $('#suggRow').style.display = '';
 }
-$('#sugg').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; $('#fSku').value = b.dataset.s; $('#suggRow').style.display = 'none'; checkInfo(); setState('edit'); goNext(); });
+$('#sugg').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b || ST.state !== 'edit') return; $('#fSku').value = b.dataset.s; if (ST.sgCmd && colKey(b.dataset.s)) ST.auto = b.dataset.s;   /* from the order: its other colours stay one click away */
+  $('#suggRow').style.display = 'none'; checkInfo(); setState('edit'); goNext(); });
 /* what the page wrote by itself in a box, and from which number ('trk' or 'imei'): taken back when that number is corrected, unless a person changed the box since */
 ST.af = {};
 const afPut = (src, k, v) => { (ST.af[src] || (ST.af[src] = {}))[k] = v; };
-const afBack = src => { for (const [k, v] of Object.entries(ST.af[src] || {})) if (k[0] === '#' && $(k).value === v) { $(k).value = ''; if (k === '#fSku') ST.auto = ''; } delete ST.af[src]; };
+const afBack = src => { for (const [k, v] of Object.entries(ST.af[src] || {})) if (k[0] === '#' && $(k).value === v) { $(k).value = ''; if (k === '#fSku') ST.auto = ''; } if (ST.af[src] && ST.af[src].auto && ST.af[src].auto === ST.auto && !$('#fSku').value.trim()) ST.auto = ''; delete ST.af[src]; const o = ST.af[src === 'trk' ? 'imei' : 'trk']; if (o && !ST.auto && !$('#fSku').value.trim() && (src === 'imei' || o.of === norm($('#fImei').value))) ST.auto = o.auto || ''; };
 const afSeen = () => { if (ST.af.trk) delete ST.af.trk['#fImei']; };   /* this IMEI was scanned or read on the device: it is certain now */
 /* rows announced by the client: the one of this device. Several devices in one parcel: chosen by the IMEI, else by the SKU; null when it is not sure */
 const preId = r => { const v = ST.x.map.imei != null ? norm(r[ST.x.map.imei]) : ''; return /^[A-Z0-9]{8,20}$/.test(v) ? v : ''; };
@@ -1265,8 +1465,8 @@ function lookTrk() {
   const x = ST.x; if (!x) return; const t = norm($('#fTrk').value);
   afBack('trk'); ST.pre = null; ST.extra = {}; ST.note = '';
   if (t.length < 6) return;
-  const m = trkFill(t), im = norm($('#fImei').value), m2 = im && !$('#fSku').value.trim() && x.idx.imei.has(im) ? lookImei() : '';
-  if (ST.amb && ST.amb.length > 1 && !$('#fSku').value.trim()) showSugg('SKU de cette commande', ST.amb);
+  const m = trkFill(t), im = norm($('#fImei').value), m2 = im && !$('#fSku').value.trim() && !ST.auto && x.idx.imei.has(im) ? lookImei() : '';
+  if (!$('#fSku').value.trim() && !ST.auto && (ST.amb.length > 1 || $('#suggRow').style.display === 'none')) sgHome();
   return [m, m2].filter(Boolean).join(' ') || undefined;
 }
 /* the device of the order: written only when there is one possible device. Two IMEI (or two SKU) for the same number → the person scans it */
@@ -1274,8 +1474,8 @@ function trkFill(t) {
   const x = ST.x, mp = x.map, no = { sku: false, imei: false }; let put = false; ST.amb = [];
   const many = (L, k, key) => new Set(L.map(o => key(o[k])).filter(Boolean)).size > 1;
   const look = L => { if (many(L, 'imei', norm)) no.imei = true; if (many(L, 'sku', skuKey)) { no.sku = true; const M = new Map(L.filter(o => o.sku).map(o => [skuKey(o.sku), x.canon && x.canon.get(skuKey(o.sku)) || o.sku])); ST.amb = [...M.values()]; } };
-  const fill = (sku, imei, ord, shop) => {
-    if (sku && !no.sku && !$('#fSku').value.trim()) { $('#fSku').value = ST.auto = sku; afPut('trk', '#fSku', sku); }
+  const fill = (sku, imei, ord, shop, own) => {
+    if (sku && !no.sku && !$('#fSku').value.trim() && (own || !ST.auto)) autoSku('trk', sku, own);
     if (imei && !no.imei && !$('#fImei').value.trim()) { $('#fImei').value = imei; afPut('trk', '#fImei', imei); put = true; }
     if (ord && !$('#fOrd').value.trim()) { $('#fOrd').value = ord; afPut('trk', '#fOrd', ord); }
     if (shop) ST.extra.shop = shop;
@@ -1284,10 +1484,9 @@ function trkFill(t) {
   const byOrd = v => { const k = norm(v), o = k ? x.idx.ord.get(k) : null; if (o) { look(x.idx.ordAll.get(k)); fill(o.sku, o.imei, '', o.shop); } };
   const L = x.pre.get(t);
   if (L && L.length) {
-    const pre = ST.pre = prePick(); if (!pre) { const k = [...new Set(L.map(r => skuKey(preSku(r))))]; if (k.length === 1) fill(preSku(L[0]), '', '', ''); return `Colis annoncé pour ${L.length} appareils : scanne l’IMEI, la bonne ligne sera choisie.`; }
+    const pre = ST.pre = prePick(); if (!pre) { const k = [...new Set(L.map(r => skuKey(preSku(r))))]; if (k.length === 1) fill(preSku(L[0]), '', '', '', true); return `Colis annoncé pour ${L.length} appareils : scanne l’IMEI, la bonne ligne sera choisie.`; }
     const g = k => mp[k] != null ? String(pre[mp[k]] ?? '').trim() : '';
-    fill(g('sku'), preId(pre) ? g('imei') : '', g('ord'), g('shop'));
-    if (g('sku')) ST.auto = '';   /* already written in the client's row: kept as it is */
+    fill(g('sku'), preId(pre) ? g('imei') : '', g('ord'), g('shop'), true);   /* a SKU already written in the client's row is kept as it is */
     byOrd(g('ord'));
     return `Colis déjà annoncé dans l'Excel (ligne ${pre._r}) : sa ligne sera complétée.` + end();
   }
@@ -1304,18 +1503,18 @@ function lookImei() {
   let pm = '';
   if (!ST.mod && !ST.pre && im.length >= 8 && (x.pre.get(norm($('#fTrk').value)) || []).length > 1 && prePick()) pm = trkFill(norm($('#fTrk').value));
   const e = im.length >= 8 ? x.idx.imei.get(im) : null;
-  if (!e) { $('#suggRow').style.display = 'none'; return pm || undefined; }
+  if (!e) { sgHome(); return pm || undefined; }
   /* the same SKU written two ways (« 17E » / « 17e ») counts once, written the way this company writes it most */
   const byKey = new Map(); for (const [s, n] of e) { const k = skuKey(s) || s.toLowerCase(), c = (x.canon && x.canon.get(k)) || s; byKey.set(c, (byKey.get(c) || 0) + n); }
   const skus = [...byKey].sort((a, b) => b[1] - a[1]).map(([s]) => s);
-  if (!$('#fSku').value.trim() && skus.length === 1) { $('#fSku').value = ST.auto = skus[0]; afPut('imei', '#fSku', skus[0]); ST.af.imei.of = im; $('#suggRow').style.display = 'none'; const gr = skuKey(skus[0]).split(' ').find(t => t === 'p' || t === 'b'); return 'SKU repris de la commande de cet IMEI.' + (gr ? ` Grade ${gr.toUpperCase()} d’après la commande : vérifie que c’est bien marqué ${gr.toUpperCase()} sur la boîte.` : ''); }
-  if (!skus.includes($('#fSku').value.trim())) showSugg('SKU de cet IMEI dans l’Excel', skus); else $('#suggRow').style.display = 'none';
+  if (!$('#fSku').value.trim() && skus.length === 1) { autoSku('imei', skus[0]); ST.af.imei.of = im; $('#suggRow').style.display = 'none'; const gr = skuKey(skus[0]).split(' ').find(t => t === 'p' || t === 'b'); return (ST.auto ? 'Modèle trouvé avec la commande de cet IMEI : clique la couleur.' : 'SKU repris de la commande de cet IMEI.') + (gr ? ` Grade ${gr.toUpperCase()} d’après la commande : vérifie que c’est bien marqué ${gr.toUpperCase()} sur la boîte.` : ''); }
+  if (!skus.includes($('#fSku').value.trim() || ST.auto)) { showSugg('SKU de cet IMEI dans l’Excel', skus); ST.sgCmd = true; } else $('#suggRow').style.display = 'none';
   return pm || undefined;
 }
 $('#fImei').addEventListener('input', () => { if (ST.state !== 'edit') return; const m = lookImei(); if (m) { checkInfo(m); setState('edit'); } });
 /* an IMEI scanned into the SKU box goes to the IMEI box (and brings its SKU) */
 $('#fSku').addEventListener('input', () => {
-  const v = $('#fSku').value.trim();
+  const v = $('#fSku').value.trim(); if (!v && ST.state === 'edit') sgHome();
   if (ST.state === 'edit' && (/^\d{15}$/.test(v) || (ST.x && /^[A-Za-z0-9]{8,20}$/.test(v) && ST.x.idx.imei.has(norm(v))))) { $('#fImei').value = v; $('#fSku').value = ''; $('#ac').style.display = 'none'; const m = lookImei(); checkInfo(m); setState('edit'); $('#fImei').focus(); }
 });
 /* ---------- bips : aigu = appareil lu, double grave = à vérifier (doublon de suivi, IMEI faux, Localiser activé) ---------- */
@@ -1425,22 +1624,6 @@ const devModel = d => {
 const devGB = d => { const g = +d.disk / 1e9; return g > 0 ? ([16, 32, 64, 128, 256, 512, 1024, 2048].find(s => s >= g * 0.97) || Math.round(g)) : 0; };
 const devRegion = d => { const r = String(d.regionInfo || '').toUpperCase().split('/')[0]; return { LL: 'LL', LZ: 'LL', CH: 'CN', J: '3J', B: 'UK', BZ: 'UK', NF: 'FR', FN: 'FR', ZD: 'FR', ZP: 'HK' }[r] || r; };
 const devLabel = d => [devModel(d), devGB(d) ? (devGB(d) >= 1024 ? devGB(d) / 1024 + ' To' : devGB(d) + ' Go') : '', devRegion(d)].filter(Boolean).join(' · ');
-/* SKUs of the Excel for this model + storage (+ region when the SKU says one); the colour is left to choose */
-function devSkus(d) {
-  if (IPD[d.productType]) return ipadSkus(d);
-  const t = IPH[d.productType]; if (!ST.x || !t) return [];
-  const [num, ...v] = t.toLowerCase().split(' '), want = num === 'se' ? 'se' : v.join(''), gb = devGB(d), reg = devRegion(d).toLowerCase();
-  const REG = ['ll', 'cn', '3j', 'fr', 'uk', 'hk', 'kh', 'eu', 'jp', 'us'];
-  return ST.x.skus.filter(o => {
-    if (/redmi|xiaomi|poco|\bnote\b|小米|红米|三星/i.test(o.s)) return false;   /* « Redmi 13 » is not an iPhone 13 */
-    const T = new Set(String(o.key || '').split(' ')), has = w => T.has(w);
-    if (['ipad', 'macbook', 'watch', 'airpods', 'pencil', 'tab'].some(has) || !has(num === 'air' ? 'air' : num)) return false;
-    if (gb && !has(gb >= 1024 ? gb / 1024 + 'tb' : gb + 'gb')) return false;
-    const pm = has('promax'), pro = has('pro'), plus = has('plus'), mini = has('mini'), max = has('max');
-    const ok = want === 'promax' ? pm : want === 'pro' ? pro && !pm : want === 'plus' ? plus : want === 'mini' ? mini : want === 'max' ? max || pm : want === 'se' ? true : !pm && !pro && !plus && !mini && !max;
-    const r = REG.find(has); return ok && (!r || !reg || r === reg.toLowerCase());
-  }).map(o => ({ s: o.s, r: (!!reg && String(o.key).split(' ').includes(reg)) })).sort((a, b) => b.r - a.r).map(o => o.s);   /* same region first */
-}
 /* ---------- Android (Samsung, Pixel…) : Windows donne le modèle et le n° de série, pas l'IMEI (à scanner : *#06# ou la boîte) ---------- */
 const SM = { S931: 'S25', S936: 'S25+', S938: 'S25 Ultra', S937: 'S25 Edge', S731: 'S25 FE', S921: 'S24', S926: 'S24+', S928: 'S24 Ultra', S721: 'S24 FE', S911: 'S23', S916: 'S23+', S918: 'S23 Ultra', S711: 'S23 FE',
   S901: 'S22', S906: 'S22+', S908: 'S22 Ultra', G991: 'S21', G996: 'S21+', G998: 'S21 Ultra', G990: 'S21 FE', F966: 'Z Fold7', F766: 'Z Flip7', F956: 'Z Fold6', F741: 'Z Flip6', F946: 'Z Fold5', F731: 'Z Flip5', F936: 'Z Fold4', F721: 'Z Flip4',
@@ -1448,12 +1631,14 @@ const SM = { S931: 'S25', S936: 'S25+', S938: 'S25 Ultra', S937: 'S25 Edge', S73
   X920: 'Tab S10 Ultra', X926: 'Tab S10 Ultra', X820: 'Tab S10+', X826: 'Tab S10+', X620: 'Tab S10 FE+', X626: 'Tab S10 FE+', X520: 'Tab S10 FE', X526: 'Tab S10 FE',
   X900: 'Tab S8 Ultra', X906: 'Tab S8 Ultra', X800: 'Tab S8+', X806: 'Tab S8+', X700: 'Tab S8', X706: 'Tab S8', T970: 'Tab S7+', T976: 'Tab S7+', T870: 'Tab S7', T875: 'Tab S7', T733: 'Tab S7 FE', T736: 'Tab S7 FE',
   X110: 'Tab A9', X115: 'Tab A9', X210: 'Tab A9+', X216: 'Tab A9+', X200: 'Tab A8', X205: 'Tab A8', P610: 'Tab S6 Lite', P613: 'Tab S6 Lite', P619: 'Tab S6 Lite', P620: 'Tab S6 Lite', P625: 'Tab S6 Lite',
+  G970: 'S10e', G973: 'S10', G975: 'S10+', G980: 'S20', G981: 'S20', G985: 'S20+', G986: 'S20+', G988: 'S20 Ultra', G780: 'S20 FE', G781: 'S20 FE', N970: 'Note10', N975: 'Note10+', N976: 'Note10+', N980: 'Note20', N981: 'Note20', N985: 'Note20 Ultra', N986: 'Note20 Ultra',
+  S942: 'S26', S947: 'S26+', S948: 'S26 Ultra', F926: 'Z Fold3', F711: 'Z Flip3', A536: 'A53', A525: 'A52', A526: 'A52', A528: 'A52s', A515: 'A51', A505: 'A50', A725: 'A72', A736: 'A73', A715: 'A71', A336: 'A33', A325: 'A32', A326: 'A32', A236: 'A23', A225: 'A22', A226: 'A22', A217: 'A21s', A165: 'A16', A175: 'A17', A176: 'A17', A145: 'A14', A146: 'A14', A135: 'A13', A137: 'A13', A136: 'A13', A376: 'A37',
   A566: 'A56', A556: 'A55', A546: 'A54', A366: 'A36', A356: 'A35', A346: 'A34', A266: 'A26', A256: 'A25', A166: 'A16', A155: 'A15', A156: 'A15' };
 function andModel(d) {
   const m = /SM-([A-Z]\d{3})/.exec((d.model || '') + ' ' + (d.name || ''));   /* phones (S, G, F, A) and tablets (X, T, P) */
   if (m && SM[m[1]]) return 'Galaxy ' + SM[m[1]];
   const n = String(d.name || '');
-  const g = /(?:galaxy\s*)?\b(s\d{2}\s*(?:ultra|\+|plus|fe|edge)?|z\s*(?:fold|flip)\s*\d|a\d{2})\b/i.exec(n); if (g && /galaxy|samsung/i.test(n + d.brand)) return 'Galaxy ' + g[1].replace(/\s+/g, ' ').trim();
+  const g = /(?:galaxy\s*)?\b(s\d{2}\s*(?:ultra|\+|plus|fe|edge|e)?|note\s*\d{1,2}\s*(?:ultra|\+|plus)?|z\s*(?:fold|flip)\s*\d|a\d{2}s?)(?![a-z\d])/i.exec(n); if (g && /galaxy|samsung/i.test(n + d.brand)) return 'Galaxy ' + g[1].replace(/\s+/g, ' ').trim();
   const p = /pixel\s*\d+\s*(?:pro\s*xl|pro\s*fold|pro|xl|a)?/i.exec(n); if (p) return p[0].replace(/\s+/g, ' ').trim();
   return n || d.brand || 'Téléphone Android';
 }
@@ -1507,7 +1692,10 @@ function devOther(d, cur) {
 }
 /* already registered here in the last 12 hours (page reloaded, second window): still plugged in from the parcel before, so not written on this one */
 const devReg = d => { const L = devNums(d), h = new Date(Date.now() - 12 * 3600e3).toISOString(), e = DB.list.find(e => e.imei && L.includes(norm(e.imei)) && e.code !== (ST.cur || {}).code && String(e.upd || e.at || '') > h); return e ? e.code : ''; };
+const cmdSg = () => ST.sgCmd && $('#suggRow').style.display !== 'none';   /* the SKUs of the order are on screen: more precise than those of the model */
 function devApply(d) {
+  /* « Faire confiance » not accepted yet: the model is known, not the storage */
+  if (ST.state === 'edit' && d.state === 'partiel' && d.udid && (IPH[d.productType] || IPD[d.productType]) && !DEV.used.has(d.udid) && !(ST.sg && ST.sg.code === ST.cur.code) && devSg(d) && !$('#fSku').value.trim() && !ST.auto && !cmdSg()) sgHome();
   if (ST.state === 'edit' && DEV.other && DEV.other.code !== ST.cur.code) { if (DEV.used.get(DEV.other.udid) === DEV.other.code) DEV.used.delete(DEV.other.udid); DEV.other = null; }   /* plugged in during the parcel before, for this one */
   if (ST.state === 'edit' && ['pret', 'android'].includes(d.state) && d.udid && !DEV.used.has(d.udid) && !$('#fImei').value.trim() && devReg(d)) {
     DEV.used.set(d.udid, ST.cur.code); DEV.keep.delete(d.udid); beep('bad'); checkInfo(`L’appareil branché est déjà enregistré (${devReg(d)}) : branche celui de ce colis.`); setState('edit'); return;
@@ -1526,7 +1714,7 @@ function devApply(d) {
   if (ST.state === 'edit' && d.state === 'android' && d.udid && !DEV.used.has(d.udid)) {   /* Android: only the SKUs of the model, the IMEI is scanned */
     DEV.used.set(d.udid, ST.cur.code); const notes = [];
     if (d.imei) { const cur = norm($('#fImei').value); if (!cur) { $('#fImei').value = d.imei; beep('ok'); notes.push('IMEI lu sur le téléphone branché.'); const m = lookImei(); if (m) notes.push(m); } else if (cur !== norm(d.imei)) notes.push(`Attention : l’IMEI tapé (${cur}) n’est pas celui du téléphone branché (${d.imei}).`); }
-    if (!$('#fSku').value.trim()) { const L = andSkus(d), lab = andModel(d) + (andGB(d) ? ' ' + andGB(d) + ' Go' : ''); if (L.length) showSugg(`SKU pour ce ${lab} (choisis ${andGB(d) ? 'la couleur' : 'stockage et couleur'})`, L, true); else notes.push(`Aucun SKU « ${lab} » dans l’Excel : tape-le (Nouveau SKU).`); }
+    const any = devSg(d), lab = andModel(d) + (andGB(d) ? ' ' + andGB(d) + ' Go' : ''); if (!$('#fSku').value.trim() && !ST.auto && !cmdSg()) { if (any) sgHome(); else notes.push(`Aucun SKU « ${lab} » dans l’Excel : tape-le (Nouveau SKU).`); }
     if (notes.length) { checkInfo(notes.join(' ')); setState('edit'); }
     return;
   }
@@ -1557,11 +1745,8 @@ function devApply(d) {
   if (!id) { if (!cur) notes.push(d.attendImei ? WAITING : NOIMEI); }
   else if (!cur) { $('#fImei').value = id; notes.push((id === d.imei ? 'IMEI' : id === d.imei2 ? 'IMEI 2 (c’est celui que l’Excel connaît)' : 'N° de série' + (known ? ' (c’est lui que l’Excel connaît)' : '')) + ' lu sur l’appareil branché.'); const m = lookImei(); if (m) notes.push(m); }
   if (fmOn(d) && !SEG.idl) { SEG.idl = '有id'; DEV.autoId.set(ST.cur.code, d.udid); notes.push('« Localiser » est activé : ID coché.'); }
-  if (!$('#fSku').value.trim()) {
-    const L = devSkus(d);
-    if (L.length) showSugg(`SKU pour cet ${devLabel(d)} (choisis la couleur)`, L, true);
-    else if (IPH[d.productType] || IPD[d.productType]) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`);
-  }
+  const any = devSg(d);
+  if (!$('#fSku').value.trim() && !ST.auto && !cmdSg()) { if (any) sgHome(); else if (IPH[d.productType] || IPD[d.productType]) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`); }
   beep(fmOn(d) ? 'bad' : 'ok');
   checkInfo(notes.join(' ')); setState('edit'); setTimeout(devNext, 0);
 }
@@ -1699,7 +1884,7 @@ $('#bNew').onclick = () => {
   const code = nextCode(); if (!code) return msg('Je n’arrive pas à calculer le code suivant.', 'err');
   ST.mod = null;
   ST.cur = { code };
-  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); CARAUTO = CARMAN = false; ST.warn = []; ST.auto = ''; ST.af = {}; FOLD.t2 = FOLD.car = false; $('#fDate').value = today();
+  $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); CARAUTO = CARMAN = false; ST.warn = []; ST.auto = ''; ST.sg = null; ST.amb = []; ST.sgCmd = false; ST.af = {}; FOLD.t2 = FOLD.car = false; $('#fDate').value = today();
   ageShow(); oldShow(); msg(''); setState('edit'); const ce = $('#code'); ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); $('#fTrk').focus();
   if (DEV.last) devApply(DEV.last);   /* a device already plugged in: read now, not at the next tick */
 };
@@ -1912,7 +2097,7 @@ function startMod(code) {
   ST.pr = null;
   if (ST.cur && ST.cur.code && !ST.mod && !DB.list.some(e => e.code === ST.cur.code)) devFree(ST.cur.code);
   ST.mod = ent; ST.cur = ent; ST.pre = null; ST.trkDone = ''; ST.extra = { shop: ent.shop }; ST.note = '';
-  $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); CARAUTO = false; CARMAN = true; ST.warn = []; ST.auto = ''; ST.af = {}; FOLD.t2 = FOLD.car = false; $('#fDate').value = ent.date || today();
+  $('#fSku').value = ent.sku || ''; $('#fImei').value = ent.imei || ''; $('#fTrk').value = ent.trk || ''; $('#fTrk2').value = ent.trk2 || ''; $('#fOrd').value = ent.ord || ''; setCar(ent.car || ''); CARAUTO = false; CARMAN = true; ST.warn = []; ST.auto = ''; ST.sg = null; ST.amb = []; ST.sgCmd = false; ST.af = {}; FOLD.t2 = FOLD.car = false; $('#fDate').value = ent.date || today();
   SEG.idl = ent.idl || ''; SEG.pw = ent.pw || ''; SEG.dp = (ent.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
   setState('edit'); msg('Modification de ' + code + ' : change ce qu’il faut puis « Enregistrer la modification ». Pas de nouveau code ni de nouvelles étiquettes.', 'ok');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1985,7 +2170,7 @@ function ui() {
   setHtml($('#steps'), !x || s === 'idle' || mod ? '' : `<span class="${cls(0, full)}">${full ? 'Rempli' : 'Remplir'}</span><span class="${cls(1, lab)}">${lab ? 'Imprimé' : noLab ? 'Sans étiquette' : 'Imprimer'}</span><span class="${cls(2, cop)}">${cop ? 'Copié' : 'Copier'}</span>`);
   const t = $('#fTrk').value.trim(), k = $('#fSku').value.trim();
   $('#hint').textContent = s === 'idle' ? 'Ou scanne directement le n° de suivi du colis.' : !edit || mod ? '' : pr ? 'Colle l’étiquette et vérifie l’appareil avant de copier.'
-    : !t ? (k ? 'Il manque le n° de suivi.' : 'Commence par scanner le n° de suivi.') : !k ? 'Il manque le modèle (SKU).'
+    : !t ? (k ? 'Il manque le n° de suivi.' : 'Commence par scanner le n° de suivi.') : !k ? (ST.auto ? 'Clique la couleur de l’appareil.' : 'Il manque le modèle (SKU).')
     : !$('#fImei').value.trim() && !/^空包裹/.test(k) ? 'IMEI vide : scanne-le si l’appareil en a un.' : 'Ensuite : « Copier pour le WPS », puis le colis suivant';
   /* folded fields: opened by their link, or by themselves when they are needed */
   const t2 = FOLD.t2 || !!$('#fTrk2').value.trim() || (edit && !!ST.trkDone && x.map.trk2 != null && DHLT.test(norm(t)));
@@ -2009,7 +2194,7 @@ function fieldStat() {
   const dv = DEV.last, mine = dv && im && [dv.imei, dv.imei2, dv.sn].filter(Boolean).some(v => norm(v) === im);
   if (!im) put('#sImei'); else if (W.some(w => /^IMEI à vérifier/.test(w))) put('#sImei', 'warn', im.length >= 15 || document.activeElement !== $('#fImei') ? 'à vérifier' : '');   /* not while it is being typed */
   else if (mine) put('#sImei', 'ok', 'lu par le câble'); else if (/^\d{15}$/.test(im)) put('#sImei', 'ok', '15 chiffres'); else put('#sImei');
-  if (!sk || !x) put('#sSku'); else {
+  if (!sk || !x) put('#sSku', 'warn', x && ST.auto && ST.state === 'edit' && document.activeElement !== $('#fSku') ? 'couleur à choisir' : ''); else {
     const key = skuKey(sk), e = im.length >= 8 ? x.idx.imei.get(im) : null, same = e && [...e.keys()].some(s => skuKey(s) === key), sent = x.idx.sent.get(im);
     if (/^空包裹/.test(sk)) put('#sSku', 'ok', 'colis vide');
     else if (same) put('#sSku', 'ok', sent ? 'expédié le ' + sent.split('-').reverse().slice(0, 2).join('/') : 'trouvé avec l’IMEI');
@@ -3393,7 +3578,7 @@ const D = {
   'Sur l’écran de bienvenue, tape': '在欢迎界面，在同一个位置点', '6 fois': '6 次', 'au même endroit : le lecteur de QR s’ouvre.': '：会打开二维码扫描。', 'Scanne ce QR.': '扫描这个二维码。',
   'Le téléphone se connecte au Wi-Fi': '手机会连接 Wi-Fi', ', installe l’appli Test DPC de Google et saute la langue, le compte Google, le compte Samsung et la pub. Il reste 2-3 « Accepter ».': '，安装谷歌的 Test DPC 应用，并跳过语言、谷歌账号、三星账号和广告。只剩 2-3 次“接受”。',
   'Mettre cet IMEI': '填入这个 IMEI',
-  'IMEI lu sur l’appareil branché.': '已从连接的设备读取 IMEI。', 'IMEI lu sur le téléphone branché.': '已从连接的手机读取 IMEI。', 'SKU repris de la commande de cet IMEI.': '型号取自这个 IMEI 的订单。',
+  'IMEI lu sur l’appareil branché.': '已从连接的设备读取 IMEI。', 'IMEI lu sur le téléphone branché.': '已从连接的手机读取 IMEI。', 'SKU repris de la commande de cet IMEI.': '型号取自这个 IMEI 的订单。', 'SKU de la commande :': '订单型号：', '. Clique la couleur que tu vois sur l’appareil.': '。请点击您看到的设备颜色。', 'Clique la couleur de l’appareil.': '请点击设备的颜色。', 'couleur à choisir': '请选择颜色', 'nouveau': '新', 'commandes': '订单', 'Modèle trouvé avec la commande de cet IMEI : clique la couleur.': '已从这个 IMEI 的订单找到型号：请点击颜色。',
   '« Localiser » est activé : ID coché.': '“查找”已开启：已勾选 ID。', 'La copie n’a pas marché. Réessaie.': '复制失败，请重试。', 'Je n’arrive pas à calculer le code suivant.': '无法计算下一个编码。',
   'Il faut au moins la colonne du code et celle du n° de suivi.': '至少需要编码列和物流单号列。', 'Enregistrer pour cette entreprise': '为这家公司保存', 'Revenir à l’automatique': '恢复自动',
   // test appareils
@@ -3472,6 +3657,10 @@ const R = [
   [/^Nom du transporteur :$/, '物流公司名称：'],
   [/3uTools est ouvert \(même réduit près de l['’]horloge\) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer\./, '3uTools 已打开（即使缩小到时钟旁边）：请在 3uTools 里用「Skip Setup」，或者完全退出 3uTools 后再试。'],
   [/Activation refusée : (?:appareil|iPhone) bloqué par un compte iCloud \(Localiser\)/, '激活被拒：设备被 iCloud 账号锁住（查找）'],
+  [/Activation pas faite : la liaison USB avec l'appareil a coupé\. Ce n'est pas la preuve d'un iCloud : débranche-le, rebranche-le et réessaie\./, '未激活：与设备的 USB 连接中断。这不代表有 iCloud 锁：请拔下重新连接再试。'],
+  [/Apple a refusé l'activation (\d+) fois et « Localiser » est activé : sûrement bloqué par un compte iCloud\./, 'Apple 已拒绝激活 $1 次，而且“查找”已开启：很可能被 iCloud 账号锁住。'],
+  [/Apple a refusé l'activation (\d+) fois, sans dire pourquoi\. Réessaie, ou active-le avec 3uTools pour voir la raison\./, 'Apple 已拒绝激活 $1 次，没有说明原因。请重试，或用 3uTools 激活查看原因。'],
+  [/Appareil activé, mais la liaison USB a coupé pendant la configuration : débranche-le, rebranche-le et réessaie\./, '设备已激活，但配置时 USB 连接中断：请拔下重新连接再试。'],
   [/Activation impossible : pas de connexion à Apple depuis ce PC/, '无法激活：这台电脑连不上 Apple'],
   [/Activation refusée : l['’](?:appareil|iPhone) demande une carte SIM/, '激活被拒：设备需要插 SIM 卡'],
   [/Impossible : l['’](?:appareil|iPhone) n['’]a pas pu être activé/, '无法完成：设备无法激活'],
@@ -3502,7 +3691,7 @@ const R = [
   [/Code très loin des autres dans cet Excel : (.+?) \(juste avant : (\S+)\)\. Si c’est une erreur, corrige-la dans le WPS et redépose l’Excel, sinon les prochains codes suivront\./, '这个 Excel 里有编码与其他相差很远：$1（前一个：$2）。如果是错误，请在 WPS 里更正并重新拖入 Excel，否则后面的编码会接着它。'],
   [/ Vérifie d’abord que cette ligne a bien le n° de suivi (\S+?)\.(?=\s|$)/, '请先确认这一行的物流单号是 $1。'], [/^SKU de cette commande :/, '这个订单的型号：'],
   [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
-  [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
+  [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(choisis stockage et couleur\)/, '这台 $1 的型号（选择容量和颜色）'], [/Modèle trouvé avec la commande de cet IMEI : clique la couleur\./g, '已从这个 IMEI 的订单找到型号：请点击颜色。'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
   [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
   [/^Déjà activé : rien de lancé\.$/, '已激活：未执行任何操作。'],
   [/IMEI illisible : carte mère peut-être en panne\. Regarde la boîte ou le tiroir SIM\./g, 'IMEI 无法读取：主板可能有故障。请看盒子或 SIM 卡托。'],

@@ -358,6 +358,48 @@ function Get-Attente {
   return 1500
 }
 
+# pourquoi go-ios n'a pas réussi, d'après son message. « lockdown » est le nom du service USB de l'iPhone, pas un blocage :
+# une liaison pas prête (iPhone à peine branché) ne veut donc jamais dire « iCloud »
+function Echec-Type([string]$t) {
+  if ($t -match '(?i)icloud|fmip|apple id|activation.?lock') { return 'icloud' }
+  if ($t -match '(?i)lockdown|usbmux|pairrecord|startsession|could not start service|device not found|pas de reponse|\bEOF\b|connection reset|broken pipe') { return 'usb' }
+  if ($t -match '(?i)dial tcp|no such host|lookup |x509|tls|network|internet|time(d )?.?out|albert\.apple\.com') { return 'internet' }
+  if ($t -match '(?i)\bsim\b') { return 'sim' }
+  return ''
+}
+# demande l'activation à Apple, 3 essais au plus (60 s) : juste après le branchement, l'iPhone n'est pas toujours prêt.
+# Seul l'état relu sur l'appareil compte ; il met parfois quelques secondes à passer à « Activated »
+$script:ActTente = @{}
+function Active-Apple($c) {
+  $t0 = Get-Date; $txt = ''; $r = $null; $etat = $null; $n = 0
+  $script:ActTente[$c.udid] = 1
+  while ($true) {
+    $n++
+    $r = Run $GoIos "activate --udid=$($c.udid)" $(if ($n -eq 1) { 90000 } else { 45000 })
+    $txt = ($r.out + ' ' + $r.err)
+    for ($j = 0; $j -lt 4; $j++) {
+      $etat = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'
+      if ($etat -eq 'Activated') { return [ordered]@{ ok = $true; run = $r } }
+      Start-Sleep -Milliseconds 1500
+    }
+    if ($n -ge 3 -or ((Get-Date) - $t0).TotalSeconds -gt 60) { break }
+    Write-Host ('           Pas encore activé (' + $(switch (Echec-Type $txt) { 'usb' { 'liaison USB pas prête' } 'internet' { 'pas de réponse d''Apple' } default { 'refusé' } }) + '), nouvel essai...') -ForegroundColor Yellow
+    Start-Sleep -Seconds 4
+  }
+  # go-ios écrit d'abord des avertissements sans intérêt : seulement ses lignes d'erreur
+  $er = @(foreach ($l in ($txt -split "`r?`n")) { $j = $null; if ($l.Trim().StartsWith('{')) { try { $j = $l.Trim() | ConvertFrom-Json } catch {} }; if ($j -and [string]$j.level -match '(?i)error|fatal') { ([string]$j.msg + ' ' + [string]$j.err + ' ' + [string]$j.error).Trim() } })
+  $m = $(if ($er.Count) { $er -join ' ; ' } else { $txt.Trim() }) -replace '\s+', ' '; if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+  $why = switch (Echec-Type $txt) {
+    'icloud' { 'Activation refusée : appareil bloqué par un compte iCloud (Localiser)' }
+    'usb' { 'Activation pas faite : la liaison USB avec l''appareil a coupé. Ce n''est pas la preuve d''un iCloud : débranche-le, rebranche-le et réessaie.' }
+    'internet' { 'Activation impossible : pas de connexion à Apple depuis ce PC' }
+    'sim' { 'Activation refusée : l''appareil demande une carte SIM' }
+    default { if ($c.fmip -eq $true) { 'Apple a refusé l''activation ' + $n + ' fois et « Localiser » est activé : sûrement bloqué par un compte iCloud.' } else { 'Apple a refusé l''activation ' + $n + ' fois, sans dire pourquoi. Réessaie, ou active-le avec 3uTools pour voir la raison.' } }
+  }
+  Write-Host ('           ' + $why + '  ' + $m) -ForegroundColor Red
+  return [ordered]@{ ok = $false; message = $why; detail = $m; run = $r; state = $etat }
+}
+
 # active l'iPhone branché auprès d'Apple (il faut Internet sur ce PC). Apple refuse si l'iPhone est bloqué par un compte iCloud.
 function Activate-Device {
   if (Get-Conflit -Force) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
@@ -365,20 +407,11 @@ function Activate-Device {
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'L''activation a besoin de go-ios.' } }
   Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Activation de ' + $c.productType + ' ...') -ForegroundColor Cyan
-  $r = Run $GoIos "activate --udid=$($c.udid)" 90000
-  $script:Raw = [ordered]@{ activate = $r }
-  $txt = ($r.out + ' ' + $r.err)
+  $v = Active-Apple $c
+  $script:Raw = [ordered]@{ activate = $v.run }
   $script:Cur.state = 'lecture'   # relit l'iPhone pour voir son nouvel état
-  $state = $null
-  $r2 = Run $GoIos "info --udid=$($c.udid)" 15000; $state = Find-Val (Parse-Json $r2.out) 'ActivationState'
-  if ($state -eq 'Activated') { Write-Host '           Activé.' -ForegroundColor Green; return [ordered]@{ ok = $true; message = 'iPhone activé.' } }
-  $m = ($txt.Trim() -replace '\s+', ' '); if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
-  Write-Host ('           Activation refusée : ' + $m) -ForegroundColor Red
-  $why = 'Activation refusée par Apple'
-  if ($txt -match '(?i)lock|iCloud|FMiP|Apple ID|owner') { $why = 'Activation refusée : iPhone bloqué par un compte iCloud (Localiser)' }
-  elseif ($txt -match '(?i)network|internet|dial|timeout|connect') { $why = 'Activation impossible : pas de connexion à Apple depuis ce PC' }
-  elseif ($txt -match '(?i)sim') { $why = 'Activation refusée : l''iPhone demande une carte SIM' }
-  return [ordered]@{ ok = $false; message = $why; detail = $m; state = $state }
+  if ($v.ok) { Write-Host '           Activé.' -ForegroundColor Green; return [ordered]@{ ok = $true; message = 'iPhone activé.' } }
+  return [ordered]@{ ok = $false; message = $v.message; detail = $v.detail; state = $v.state }
 }
 
 # certificat de « supervision » propre à ce PC (créé une fois dans le dossier « supervision ») : il permet d'installer le Wi-Fi
@@ -442,38 +475,24 @@ function Prepare-Device {
   if ($auto) {
     $a0 = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'
     if ($a0) { $c.activation = $a0 }
-    if ($a0 -eq 'Activated') { return [ordered]@{ ok = $true; vientActif = $false; message = 'Déjà activé : rien de lancé.' } }
+    if ($a0 -eq 'Activated') { return [ordered]@{ ok = $true; vientActif = $script:ActTente.ContainsKey([string]$c.udid); message = 'Déjà activé : rien de lancé.' } }
   }
   Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Configuration initiale de ' + $c.productType + ' ...') -ForegroundColor Cyan
   $raw = [ordered]@{}; $vientActif = $false
   if ($c.activation -ne 'Activated') {
-    $ra = Run $GoIos "activate --udid=$($c.udid)" 90000
-    $raw.activate = $ra; $script:Raw = $raw
-    $actTxt = ($ra.out + ' ' + $ra.err); $rChk = $null
-    if ($ra.code -ne 0 -or $actTxt -match '(?i)"level":"(error|fatal)"|failed|error:') {
-      $rChk = Run $GoIos "info --udid=$($c.udid)" 15000
-      $actState = Find-Val (Parse-Json $rChk.out) 'ActivationState'
-      if ($actState -ne 'Activated') {
-        $script:Cur.state = 'lecture'
-        $am = ($actTxt.Trim() -replace '\s+', ' '); if ($am.Length -gt 300) { $am = $am.Substring(0, 300) }
-        Write-Host ('           Activation refusée : ' + $am) -ForegroundColor Red
-        $why = 'Impossible : l''appareil n''a pas pu être activé'
-        if ($actTxt -match '(?i)lock|iCloud|FMiP|Apple ID|owner') { $why = 'Activation refusée : appareil bloqué par un compte iCloud (Localiser)' }
-        elseif ($actTxt -match '(?i)network|internet|dial|timeout|connect') { $why = 'Activation impossible : pas de connexion à Apple depuis ce PC' }
-        elseif ($actTxt -match '(?i)sim') { $why = 'Activation refusée : l''appareil demande une carte SIM' }
-        return [ordered]@{ ok = $false; message = $why; detail = $am }
-      }
-    }
-    # Apple vient d'accepter l'activation (relu sur l'appareil) : pas de blocage iCloud, même si « Localiser » est encore écrit dans sa mémoire
-    if (-not $rChk) { $rChk = Run $GoIos "info --udid=$($c.udid)" 15000 }
-    $vientActif = ($c.activation -eq 'Unactivated' -and (Find-Val (Parse-Json $rChk.out) 'ActivationState') -eq 'Activated')
+    $v = Active-Apple $c
+    $raw.activate = $v.run; $script:Raw = $raw
+    if (-not $v.ok) { $script:Cur.state = 'lecture'; return [ordered]@{ ok = $false; vientActif = $false; message = $v.message; detail = $v.detail } }
   }
+  # Apple a accepté l'activation demandée d'ici : pas de blocage iCloud, même si « Localiser » est encore écrit dans sa mémoire
+  $vientActif = $script:ActTente.ContainsKey([string]$c.udid)
   $wifi = $null; try { if ($script:Body) { $wifi = $script:Body | ConvertFrom-Json } } catch {}
   if (-not $wifi -or -not $wifi.ssid) { $pw = Get-PcWifi; if ($pw -and $pw.pwd) { $wifi = [pscustomobject]$pw } }   # rien de réglé dans la page : le Wi-Fi du PC
   $sup = Ensure-Supervision
   $a = "prepare --skip-all --locale=fr_FR --lang=fr --udid=$($c.udid)"
   if ($sup) { $a += " --certfile=`"$SupDer`" --orgname=DJTECH" }
   $r = Run $GoIos $a 120000
+  if ($r.code -ne 0 -and (Echec-Type ($r.out + ' ' + $r.err)) -eq 'usb') { Start-Sleep -Seconds 4; $r = Run $GoIos $a 60000 }   # liaison pas prête juste après l'activation
   $raw.prepare = $r; $script:Raw = $raw
   $txt = ($r.out + ' ' + $r.err); $m = ($txt.Trim() -replace '\s+', ' '); if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
   $prepOk = ($r.code -eq 0 -and $txt -notmatch '(?i)"level":"(error|fatal)"|failed|error:')
@@ -499,7 +518,7 @@ function Prepare-Device {
   }
   Write-Host ('           Échec : ' + $m) -ForegroundColor Red
   $why = 'La configuration automatique n''a pas marché'
-  if ($txt -match '(?i)lock|iCloud|activation') { $why = 'Impossible : l''iPhone n''a pas pu être activé (bloqué par iCloud ?)' }
+  if ((Echec-Type $txt) -eq 'usb') { $why = 'Appareil activé, mais la liaison USB a coupé pendant la configuration : débranche-le, rebranche-le et réessaie.' }
   elseif ($txt -match '(?i)setup|already|cloud\s*config') { $why = 'Impossible : l''iPhone n''est plus sur l''écran « Bonjour » (il faut qu''il soit remis à zéro)' }
   return [ordered]@{ ok = $false; vientActif = $vientActif; message = $why; detail = $m }
 }
