@@ -452,7 +452,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.24-3';
+const VERSION = '2026.12.24-4';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -1499,7 +1499,9 @@ function trkFill(t) {
 }
 function lookImei() {
   const x = ST.x; if (!x) return; const im = norm($('#fImei').value);
-  if (ST.af.imei && ST.af.imei.of !== im) afBack('imei');   /* the IMEI was corrected: the SKU it had brought goes with it */
+  /* the IMEI was corrected or erased: the SKU it had brought goes with it, and what was said about it */
+  if (ST.af.imei && ST.af.imei.of !== im) { afBack('imei'); ST.note = (ST.note || '').replace(/(?:Modèle trouvé avec la commande de cet IMEI : clique la couleur|SKU repris de la commande de cet IMEI)\.(?: Grade \S+ d’après la commande : [^.]+\.)?/g, '').trim(); }
+  if (ST.af.trk && ST.af.trk['#fImei'] && norm(ST.af.trk['#fImei']) !== im) ST.note = (ST.note || '').replace('IMEI repris de la commande, pas lu sur l’appareil : vérifie-le.', '').trim();
   let pm = '';
   if (!ST.mod && !ST.pre && im.length >= 8 && (x.pre.get(norm($('#fTrk').value)) || []).length > 1 && prePick()) pm = trkFill(norm($('#fTrk').value));
   const e = im.length >= 8 ? x.idx.imei.get(im) : null;
@@ -1511,7 +1513,7 @@ function lookImei() {
   if (!skus.includes($('#fSku').value.trim() || ST.auto)) { showSugg('SKU de cet IMEI dans l’Excel', skus); ST.sgCmd = true; } else $('#suggRow').style.display = 'none';
   return pm || undefined;
 }
-$('#fImei').addEventListener('input', () => { if (ST.state !== 'edit') return; const m = lookImei(); if (m) { checkInfo(m); setState('edit'); } });
+$('#fImei').addEventListener('input', () => { if (ST.state !== 'edit') return; const m = lookImei(); checkInfo(m); setState('edit'); });   /* always: the listener of every box (F.forEach) has just drawn the screen with the IMEI of before */
 /* an IMEI scanned into the SKU box goes to the IMEI box (and brings its SKU) */
 $('#fSku').addEventListener('input', () => {
   const v = $('#fSku').value.trim(); if (!v && ST.state === 'edit') sgHome();
@@ -1790,6 +1792,7 @@ $('#dev').addEventListener('click', async e => {
   const d = DEV.last || {};
   if (!confirm('Activer l’iPhone et passer tous ses écrans de démarrage (comme 3uTools) ?\nÀ faire seulement sur un iPhone remis à zéro, qui sera formaté après les tests.' + (fmOn(d) ? '\n\n« Localiser » est activé : si c’est un vrai blocage, Apple refusera. Si c’est un reste, l’activation passera.' : '') + '\nWi-Fi : ' + ($('#wSsid').value.trim() || ($('#wSsid').placeholder !== 'Nom du Wi-Fi' ? $('#wSsid').placeholder + ' (celui du PC)' : 'celui du PC, s’il en a un')))) return;
   e.target.disabled = true; e.target.textContent = 'En cours… (jusqu’à 2 min)';
+  AUTO_T = [d.udid, AUTO_T[1], true]; aMine('act ' + d.udid);   /* done by hand: not a second time by itself */
   const r = await devPrep(d.udid);
   msg(r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.', r && r.ok ? 'ok' : 'warn');
 });
@@ -1830,13 +1833,20 @@ async function aMine(k) {
 /* a window that is not the one being used (another one, or the WPS in front) leaves 4 s to the one that is */
 let TURN = ['', 0];
 function devTurn(k) { if (document.hasFocus()) return true; if (TURN[0] !== k) TURN = [k, Date.now()]; return Date.now() - TURN[1] >= 4000; }
+/* the cable answers before the iPhone has finished starting: configured at once, it could stay stuck (seen on 24/12, never with the button). So it waits a little, and says so */
+const AUTO_WAIT = 20e3;
+let AUTO_T = ['', 0, false];   /* device, first time it was seen ready, already done (here or in another window) */
 async function devAuto(d) {
+  if (DEV.note && DEV.note.wait) DEV.note = null;
+  if (d.udid !== AUTO_T[0]) AUTO_T = [d.udid || '', 0, false]; if (d.state === 'pret' && !AUTO_T[1]) AUTO_T[1] = Date.now();
   if (DEV_ACT || !d.udid) return; const a = aGet(AKEY);
   if (d.state === 'pret' && $('#qrBox').classList.contains('dock')) qrHide();   /* the Samsung is gone, an iPhone took its place */
   if (d.state === 'android') { if (a.qr && $('#devRow').offsetParent && devTurn('qr ' + d.udid) && await aMine('qr ' + d.udid)) await qrShow(d.udid); return; }
   /* only an erased device (« Non activé »); its IMEI is read first, 3uTools must be closed. With « Localiser » on it is tried too: Apple refuses if the lock is real, and nothing changes */
   if (!a.act || d.state !== 'pret' || d.activation !== 'Unactivated' || !/^iPhone|^iPad/.test(d.productType || '') || d.conflit || d.attendImei) return;
-  if (!devTurn('act ' + d.udid) || !await aMine('act ' + d.udid) || DEV_ACT) return;
+  if (AUTO_T[2]) return;
+  const left = AUTO_WAIT - (Date.now() - AUTO_T[1]); if (left > 0) { DEV.note = { udid: d.udid, t: `Configuration automatique dans ${Math.ceil(left / 1000)} s : laisse-le branché sur l’écran « Bonjour ».`, ok: true, wait: true }; devShow(d); return; }
+  if (!devTurn('act ' + d.udid)) return; AUTO_T[2] = true; if (!await aMine('act ' + d.udid) || DEV_ACT) return;
   DEV_ACT = true; devShow(d);
   const r = await devPrep(d.udid, true);
   devNote(d.udid, r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.', r && r.ok);
@@ -1896,7 +1906,7 @@ function checkInfo(note) {
   const luhn = d => { let s = 0; for (let i = 0; i < d.length; i++) { let n = +d[d.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; } return s % 10 === 0; };
   /* only something that looks like an IMEI (14 to 16 digits) is checked: a serial number or a tracking number put in its place is fine */
   if (/^\d{14,16}$/.test(im) && (im.length !== 15 || !luhn(im))) out.warn.push(`IMEI à vérifier : ${im.length === 15 ? 'le dernier chiffre ne correspond pas' : im.length + ' chiffres au lieu de 15'}. Faute de frappe ou mauvais code scanné ?`);
-  else if (im.length > 16) out.warn.push('IMEI à vérifier : trop long, deux codes scannés à la suite ? Efface la case et rescanne.');
+  else if (im.length > 16 && im !== tr && !TRKSURE(im)) out.warn.push('IMEI à vérifier : trop long, deux codes scannés à la suite ? Efface la case et rescanne.');
   const isPre = !!(ST.pre || (ST.pr && ST.pr.e && ST.pr.e.rowNum) || (ST.mod && ST.mod.rowNum));
   if (tr && tr.length >= 6 && !isPre && !x.pre.has(tr) && !x.trk.has(tr) && (x.trkShape.get(trkShape(tr)) || 0) < Math.max(3, x.trkN * 0.002))
     out.warn.push('N° de suivi « ' + tr + ' » : format jamais vu dans cet Excel. Vérifie que c’est le bon code-barres (et qu’il ne manque pas un chiffre).');
@@ -3693,7 +3703,7 @@ const R = [
   [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
   [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(choisis stockage et couleur\)/, '这台 $1 的型号（选择容量和颜色）'], [/Modèle trouvé avec la commande de cet IMEI : clique la couleur\./g, '已从这个 IMEI 的订单找到型号：请点击颜色。'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
   [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
-  [/^Déjà activé : rien de lancé\.$/, '已激活：未执行任何操作。'],
+  [/^Déjà activé : rien de lancé\.$/, '已激活：未执行任何操作。'], [/^Configuration automatique dans (\d+) s : laisse-le branché sur l’écran « Bonjour »\.$/, '$1 秒后自动设置：请保持连接，停在“你好”界面。'],
   [/IMEI illisible : carte mère peut-être en panne\. Regarde la boîte ou le tiroir SIM\./g, 'IMEI 无法读取：主板可能有故障。请看盒子或 SIM 卡托。'],
   [/ ?Pas de blocage iCloud : ID décoché\./, ' 没有 iCloud 锁：已取消勾选 ID。'],
   [/ ?Pas de blocage iCloud : le colis (\S+) est noté avec ID, corrige-le avec « Modifier »\./, ' 没有 iCloud 锁：包裹 $1 已登记为有 ID，请用“修改”更正。'],

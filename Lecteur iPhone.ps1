@@ -363,7 +363,7 @@ function Get-Attente {
 function Echec-Type([string]$t) {
   if ($t -match '(?i)icloud|fmip|apple id|activation.?lock') { return 'icloud' }
   if ($t -match '(?i)lockdown|usbmux|pairrecord|startsession|could not start service|device not found|pas de reponse|\bEOF\b|connection reset|broken pipe') { return 'usb' }
-  if ($t -match '(?i)dial tcp|no such host|lookup |x509|tls|network|internet|time(d )?.?out|albert\.apple\.com') { return 'internet' }
+  if ($t -match '(?i)dial tcp|no such host|lookup |x509|tls|network|internet|time(d )?.?out') { return 'internet' }
   if ($t -match '(?i)\bsim\b') { return 'sim' }
   return ''
 }
@@ -377,12 +377,14 @@ function Active-Apple($c) {
     $n++
     $r = Run $GoIos "activate --udid=$($c.udid)" $(if ($n -eq 1) { 90000 } else { 45000 })
     $txt = ($r.out + ' ' + $r.err)
+    $net = ($r.code -ne 0 -and @('icloud', 'sim') -contains (Echec-Type $txt))   # refus clair d'Apple : réessayer ne sert à rien
     for ($j = 0; $j -lt 4; $j++) {
       $etat = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'
       if ($etat -eq 'Activated') { return [ordered]@{ ok = $true; run = $r } }
+      if ($net) { break }
       Start-Sleep -Milliseconds 1500
     }
-    if ($n -ge 3 -or ((Get-Date) - $t0).TotalSeconds -gt 60) { break }
+    if ($net -or $n -ge 3 -or ((Get-Date) - $t0).TotalSeconds -gt 60) { break }
     Write-Host ('           Pas encore activé (' + $(switch (Echec-Type $txt) { 'usb' { 'liaison USB pas prête' } 'internet' { 'pas de réponse d''Apple' } default { 'refusé' } }) + '), nouvel essai...') -ForegroundColor Yellow
     Start-Sleep -Seconds 4
   }
