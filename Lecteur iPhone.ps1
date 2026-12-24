@@ -367,6 +367,26 @@ function Echec-Type([string]$t) {
   if ($t -match '(?i)\bsim\b') { return 'sim' }
   return ''
 }
+# go-ios --verbose écrit aussi la réponse d'Apple. Ses lignes de détail sont enlevées avant de chercher une erreur : elles parlent de tout (SIM, réseau...)
+function Sans-Detail([string]$t) { return (@($t -split "`r?`n" | Where-Object { $_ -notmatch '"level":"(DEBUG|TRACE)' }) -join "`n") }
+# vrai blocage iCloud : au lieu d'activer, Apple renvoie une page qui demande le compte du propriétaire (même signe que dans libideviceactivation)
+function Apple-Bloque([string]$t) {
+  foreach ($l in ($t -split "`r?`n")) {
+    if (-not $l.Contains('activation http response')) { continue }
+    $x = ''; try { $x = [string]($l.Trim() | ConvertFrom-Json).response } catch {}
+    try { $x = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($x)) } catch {}
+    if ($x -match '<editableTextRow\b|\bisAuthRequired\s*=\s*["''](?!false)|name=["'']isAuthRequired["''][^>]*value=["'']true') { return $true }
+  }
+  return $false
+}
+# avancement envoyé à la page pendant le travail (barre de chargement), une ligne par étape
+$script:Suivi = $null
+function Suivi-Ligne([string]$json) {
+  if (-not $script:Suivi) { return }
+  try { $x = [System.Text.Encoding]::UTF8.GetBytes($json + "`n"); $script:Suivi.Write($x, 0, $x.Length); $script:Suivi.Flush() } catch { $script:Suivi = $null }   # page fermée : le travail continue
+}
+function Etape([string]$nom, [int]$essai = 1) { Suivi-Ligne ('{"etape":"' + $nom + '","essai":' + $essai + '}') }
+
 # demande l'activation à Apple, 3 essais au plus (60 s) : juste après le branchement, l'iPhone n'est pas toujours prêt.
 # Seul l'état relu sur l'appareil compte ; il met parfois quelques secondes à passer à « Activated »
 $script:ActTente = @{}
@@ -375,12 +395,16 @@ function Active-Apple($c) {
   $script:ActTente[$c.udid] = 1
   while ($true) {
     $n++
-    $r = Run $GoIos "activate --udid=$($c.udid)" $(if ($n -eq 1) { 90000 } else { 45000 })
+    Etape 'apple' $n
+    $r = Run $GoIos "activate --udid=$($c.udid) --verbose" $(if ($n -eq 1) { 90000 } else { 45000 })
+    $bloque = Apple-Bloque ($r.out + "`n" + $r.err)
+    $r.out = Sans-Detail $r.out; $r.err = Sans-Detail $r.err
     $txt = ($r.out + ' ' + $r.err)
-    $net = ($r.code -ne 0 -and @('icloud', 'sim') -contains (Echec-Type $txt))   # refus clair d'Apple : réessayer ne sert à rien
+    $net = $bloque -or ($r.code -ne 0 -and @('icloud', 'sim') -contains (Echec-Type $txt))   # refus clair d'Apple : réessayer ne sert à rien
+    Etape 'lecture' $n
     for ($j = 0; $j -lt 4; $j++) {
       $etat = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'
-      if ($etat -eq 'Activated') { return [ordered]@{ ok = $true; run = $r } }
+      if ($etat -eq 'Activated') { return [ordered]@{ ok = $true; icloud = 'libre'; run = $r } }
       if ($net) { break }
       Start-Sleep -Milliseconds 1500
     }
@@ -391,7 +415,8 @@ function Active-Apple($c) {
   # go-ios écrit d'abord des avertissements sans intérêt : seulement ses lignes d'erreur
   $er = @(foreach ($l in ($txt -split "`r?`n")) { $j = $null; if ($l.Trim().StartsWith('{')) { try { $j = $l.Trim() | ConvertFrom-Json } catch {} }; if ($j -and [string]$j.level -match '(?i)error|fatal') { ([string]$j.msg + ' ' + [string]$j.err + ' ' + [string]$j.error).Trim() } })
   $m = $(if ($er.Count) { $er -join ' ; ' } else { $txt.Trim() }) -replace '\s+', ' '; if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
-  $why = switch (Echec-Type $txt) {
+  $why = switch ($(if ($bloque) { 'compte' } else { Echec-Type $txt })) {
+    'compte' { 'Bloqué par un compte iCloud : Apple demande le compte du propriétaire.' }
     'icloud' { 'Activation refusée : appareil bloqué par un compte iCloud (Localiser)' }
     'usb' { 'Activation pas faite : la liaison USB avec l''appareil a coupé. Ce n''est pas la preuve d''un iCloud : débranche-le, rebranche-le et réessaie.' }
     'internet' { 'Activation impossible : pas de connexion à Apple depuis ce PC' }
@@ -399,21 +424,25 @@ function Active-Apple($c) {
     default { if ($c.fmip -eq $true) { 'Apple a refusé l''activation ' + $n + ' fois et « Localiser » est activé : sûrement bloqué par un compte iCloud.' } else { 'Apple a refusé l''activation ' + $n + ' fois, sans dire pourquoi. Réessaie, ou active-le avec 3uTools pour voir la raison.' } }
   }
   Write-Host ('           ' + $why + '  ' + $m) -ForegroundColor Red
-  return [ordered]@{ ok = $false; message = $why; detail = $m; run = $r; state = $etat }
+  if ($bloque) { $m = '' }   # la réponse d'Apple suffit, l'erreur technique de go-ios n'apprend rien
+  return [ordered]@{ ok = $false; icloud = $(if ($bloque -or (Echec-Type $txt) -eq 'icloud') { 'bloque' } else { '' }); cause = $(if ($bloque) { 'icloud' } else { [string](Echec-Type $txt) }); message = $why; detail = $m; run = $r; state = $etat }
 }
 
-# active l'iPhone branché auprès d'Apple (il faut Internet sur ce PC). Apple refuse si l'iPhone est bloqué par un compte iCloud.
+# vérification iCloud : l'activation est demandée à Apple (il faut Internet sur ce PC), qui refuse si l'iPhone est bloqué par un compte iCloud.
+# Rien d'autre n'est fait : l'iPhone reste sur l'écran « Bonjour »
 function Activate-Device {
   if (Get-Conflit -Force) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'L''activation a besoin de go-ios.' } }
-  Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Activation de ' + $c.productType + ' ...') -ForegroundColor Cyan
+  $a0 = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'   # l'état lu au branchement peut être vieux
+  if ($a0 -eq 'Activated') { $script:Cur.state = 'lecture'; return [ordered]@{ ok = $true; icloud = ''; vientActif = $script:ActTente.ContainsKey([string]$c.udid); message = 'Déjà activé : rien de lancé.' } }
+  Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Vérification iCloud de ' + $c.productType + ' ...') -ForegroundColor Cyan
   $v = Active-Apple $c
   $script:Raw = [ordered]@{ activate = $v.run }
   $script:Cur.state = 'lecture'   # relit l'iPhone pour voir son nouvel état
-  if ($v.ok) { Write-Host '           Activé.' -ForegroundColor Green; return [ordered]@{ ok = $true; message = 'iPhone activé.' } }
-  return [ordered]@{ ok = $false; message = $v.message; detail = $v.detail; state = $v.state }
+  if ($v.ok) { Write-Host '           Pas de blocage iCloud (Apple a accepté).' -ForegroundColor Green; return [ordered]@{ ok = $true; icloud = 'libre'; vientActif = $true; message = 'Pas de blocage iCloud : Apple a accepté l''activation.' } }
+  return [ordered]@{ ok = $false; icloud = $v.icloud; cause = $v.cause; vientActif = $false; message = $v.message; detail = $v.detail; state = $v.state }
 }
 
 # certificat de « supervision » propre à ce PC (créé une fois dans le dossier « supervision ») : il permet d'installer le Wi-Fi
@@ -484,7 +513,7 @@ function Prepare-Device {
   if ($c.activation -ne 'Activated') {
     $v = Active-Apple $c
     $raw.activate = $v.run; $script:Raw = $raw
-    if (-not $v.ok) { $script:Cur.state = 'lecture'; return [ordered]@{ ok = $false; vientActif = $false; message = $v.message; detail = $v.detail } }
+    if (-not $v.ok) { $script:Cur.state = 'lecture'; return [ordered]@{ ok = $false; icloud = $v.icloud; cause = $v.cause; vientActif = $false; message = $v.message; detail = $v.detail } }
   }
   # Apple a accepté l'activation demandée d'ici : pas de blocage iCloud, même si « Localiser » est encore écrit dans sa mémoire
   $vientActif = $script:ActTente.ContainsKey([string]$c.udid)
@@ -493,6 +522,7 @@ function Prepare-Device {
   $sup = Ensure-Supervision
   $a = "prepare --skip-all --locale=fr_FR --lang=fr --udid=$($c.udid)"
   if ($sup) { $a += " --certfile=`"$SupDer`" --orgname=DJTECH" }
+  Etape 'ecrans'
   $r = Run $GoIos $a 120000
   if ($r.code -ne 0 -and (Echec-Type ($r.out + ' ' + $r.err)) -eq 'usb') { Start-Sleep -Seconds 4; $r = Run $GoIos $a 60000 }   # liaison pas prête juste après l'activation
   $raw.prepare = $r; $script:Raw = $raw
@@ -501,6 +531,7 @@ function Prepare-Device {
   # Wi-Fi : profil installé sans toucher l'iPhone (il peut redémarrer après la configuration : on réessaie pendant 1 min)
   $wifiMsg = ''
   if ($wifi -and $wifi.ssid -and $sup -and $prepOk) {
+    Etape 'wifi'
     $pf = Join-Path $env:TEMP 'colis-retour-wifi.mobileconfig'
     [System.IO.File]::WriteAllText($pf, (Wifi-Profile ([string]$wifi.ssid) ([string]$wifi.pwd)), (New-Object System.Text.UTF8Encoding $false))
     for ($i = 0; $i -lt 6; $i++) {
@@ -736,7 +767,12 @@ function Serve($client) {
       # activer l'iPhone branché (comme 3uTools) : seulement depuis la page ouverte sur ce PC (origine « null »), jamais depuis un site
       $origin = ''; if ($req -match '(?im)^Origin:\s*(.+)$') { $origin = $Matches[1].Trim() }
       if ($origin -and $origin -ne 'null') { Send $client 200 (To-Json ([ordered]@{ ok = $false; message = 'refusé' })); return }
-      if ($path -like '*config*') { Send $client 200 (To-Json (Prepare-Device)) } else { Send $client 200 (To-Json (Activate-Device)) }
+      # la page demande le suivi : réponse envoyée ligne par ligne (les étapes, puis le résultat). Sinon, le résultat seul, comme avant
+      if ($script:Body -match '"suivi":true') {
+        $hb = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: application/json; charset=utf-8`r`nAccess-Control-Allow-Origin: *`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n")
+        $st.Write($hb, 0, $hb.Length); $st.Flush(); $script:Suivi = $st
+      }
+      try { $o = $(if ($path -like '*config*') { Prepare-Device } else { Activate-Device }); if ($script:Suivi) { Suivi-Ligne (To-Json $o) } elseif ($script:Body -notmatch '"suivi":true') { Send $client 200 (To-Json $o) } } finally { $script:Suivi = $null }
     }
     elseif ($path -like '/brut-diag*') { Send $client 200 (To-Json $script:RawDiag) }
     elseif ($path -like '/diag*') { Send $client 200 (To-Json (Diag-Device)) }
