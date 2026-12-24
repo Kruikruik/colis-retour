@@ -447,7 +447,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.23-4';
+const VERSION = '2026.12.24-1';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -485,6 +485,10 @@ function mergeAll(S) {
     const live = new Set(a.list.map(e => e.code));
     /* a code deleted then given again (newer than the deletion) stays taken */
     a.used = [...new Set([...(a.used || []), ...(s.used || [])])].filter(c => !inX(c) && (!del[c] || live.has(c) || (at[c] && at[c] > del[c])));
+    /* kept small: traces older than 60 days go; never a registered parcel (list) nor a code taken (used) */
+    const old = new Date(Date.now() - 60 * 864e5).toISOString(), taken = new Set(a.used);
+    for (const c of Object.keys(del)) if (del[c] < old) delete del[c];
+    for (const c of Object.keys(at)) if (at[c] < old && !taken.has(c)) delete at[c];
     a.list.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
     const aCt = a.colsAt || '', sCt = s.colsAt || '';
     if (sCt > aCt || (!aCt && !sCt && !a.cols && s.cols)) { a.cols = s.cols ?? null; a.colsAt = sCt; }
@@ -547,7 +551,7 @@ function recode(code) {
   /* its announced row, only if nobody has filled it meanwhile */
   const r = e.rowNum ? ST.x.rows.find(r => r._r === e.rowNum && !String(r[ST.x.map.code] || '').trim() && norm(r[ST.x.map.trk]) === norm(e.trk)) : null;
   if (r) a.rowVals = Array.from(r, v => v ?? ''); else { delete a.rowNum; delete a.rowVals; }
-  DB.list = DB.list.filter(x => x !== e); DB.used = DB.used.filter(c => c !== code); (DB.del || (DB.del = {}))[code] = now; useCode(n); DB.list.push(a); saveAll();
+  DB.list = DB.list.filter(x => x !== e); DB.used = DB.used.filter(c => c !== code); (DB.del || (DB.del = {}))[code] = now; useCode(n); DB.list.push(a); saveAll(); if (DEV.autoId.has(code)) { DEV.autoId.set(n, DEV.autoId.get(code)); DEV.autoId.delete(code); }
   ST.mod = null; ST.pr = null; ST.pre = null; ST.trkDone = ''; ST.note = ''; ST.warn = []; ST.auto = ''; FOLD.t2 = FOLD.car = false; CARAUTO = false; CARMAN = true;
   $('#fSku').value = a.sku || ''; $('#fImei').value = a.imei || ''; $('#fTrk').value = a.trk || ''; $('#fTrk2').value = a.trk2 || ''; $('#fOrd').value = a.ord || ''; setCar(a.car || ''); $('#fDate').value = a.date || today();
   SEG.idl = a.idl || ''; SEG.pw = a.pw || ''; SEG.dp = (a.dp || '').split(' ').filter(Boolean); $('#suggRow').style.display = 'none';
@@ -1282,8 +1286,9 @@ function beep(kind) {
    Ne remplace jamais ce qui est déjà tapé. Sans le lecteur, rien ne change. ---------- */
 /* wait: iPhone / iPad read without its IMEI → the serial number put in the box meanwhile ('' = none) · keep: just activated, it may restart by itself
    note: what was done by itself for the plugged device */
-const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map(), wait: new Map(), keep: new Map(), note: null, free: new Set(), autoId: null };
-/* free: Apple has just activated it, so no iCloud lock, whatever its memory still says · autoId: the parcel whose ID was ticked by the page, not by a person */
+const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map(), wait: new Map(), keep: new Map(), note: null, free: new Set(), autoId: new Map(), other: null };
+/* free: Apple has just activated it, so no iCloud lock, whatever its memory still says · autoId: code of each parcel whose ID was ticked by the page, not by a person → its device
+   other: the plugged device is not the one of the parcel (another IMEI in the box) */
 const fmOn = d => d.fmip === true && !DEV.free.has(d.udid);
 const devNote = (udid, t, ok) => { DEV.note = { udid, t, ok }; if (DEV.last) devShow(DEV.last); };
 const devNoteHtml = d => DEV.note && DEV.note.udid === d.udid ? `<div class="${DEV.note.ok ? 'dev-ok' : 'dev-warn'}">${esc(DEV.note.t)}</div>` : '';
@@ -1302,7 +1307,7 @@ function devUseBtn(d) {
   return d.state === 'android' || !d.sn || cur === norm(d.sn) ? '' : cur ? B('Mettre ce SN à la place') : d.attendImei ? '' : B('Mettre ce SN');
 }
 /* a code deleted or abandoned: the device that was filling it can fill the next one without being unplugged */
-const devFree = code => { if (code) for (const [k, v] of [...DEV.used]) if (v === code) DEV.used.delete(k); };
+const devFree = code => { if (code) DEV.autoId.delete(code); if (code) for (const [k, v] of [...DEV.used]) if (v === code) DEV.used.delete(k); };
 const IPH = { 'iPhone10,1': '8', 'iPhone10,4': '8', 'iPhone10,2': '8 Plus', 'iPhone10,5': '8 Plus', 'iPhone10,3': 'X', 'iPhone10,6': 'X', 'iPhone11,2': 'XS', 'iPhone11,4': 'XS Max', 'iPhone11,6': 'XS Max', 'iPhone11,8': 'XR',
   'iPhone12,1': '11', 'iPhone12,3': '11 Pro', 'iPhone12,5': '11 Pro Max', 'iPhone12,8': 'SE 2020', 'iPhone13,1': '12 mini', 'iPhone13,2': '12', 'iPhone13,3': '12 Pro', 'iPhone13,4': '12 Pro Max',
   'iPhone14,4': '13 mini', 'iPhone14,5': '13', 'iPhone14,2': '13 Pro', 'iPhone14,3': '13 Pro Max', 'iPhone14,6': 'SE 2022', 'iPhone14,7': '14', 'iPhone14,8': '14 Plus', 'iPhone15,2': '14 Pro', 'iPhone15,3': '14 Pro Max',
@@ -1441,7 +1446,23 @@ function devShow(d) {
 }
 /* a device was read: the cursor stays in the tracking number while it is there (Enter moves on), so a scan never ends in another box */
 const devNext = () => { if (!['fTrk', 'fTrk2'].includes((document.activeElement || {}).id)) goNext(); };
+const devNums = d => [d.imei, d.imei2, d.sn].filter(Boolean).map(norm);
+/* can the number of the box be compared? without the IMEI of the device, an IMEI scanned on the box cannot be */
+const devDiff = (d, cur) => !!cur && !devNums(d).includes(cur) && (!!d.imei || !/^\d{14,16}$/.test(cur));
+const noAlert = () => { ST.note = (ST.note || '').replace(/Attention : l’IMEI tapé \([^)]*\) n’est pas celui [^(]+\([^)]*\)\./g, '').trim(); };
+/* another device is plugged in: said, and nothing of it goes on this parcel (an ID ticked by the page for it is taken off) */
+function devOther(d, cur) {
+  DEV.other = { udid: d.udid, code: ST.cur.code, cur }; DEV.wait.delete(d.udid);
+  if (DEV.autoId.get(ST.cur.code) === d.udid && SEG.idl === '有id') { SEG.idl = ''; DEV.autoId.delete(ST.cur.code); ST.note = (ST.note || '').replace('« Localiser » est activé : ID coché.', '').trim(); segRender(); }
+  beep('bad'); checkInfo(`Attention : l’IMEI tapé (${cur}) n’est pas celui de l’appareil branché (${d.imei || d.sn}).`); setState('edit');
+}
 function devApply(d) {
+  /* the number in the box was corrected since: the device is looked at again */
+  if (ST.state === 'edit' && DEV.other && DEV.other.udid === d.udid && DEV.other.code === ST.cur.code) {
+    const c = norm($('#fImei').value); if (c === DEV.other.cur || (!devNums(d).includes(c) && document.activeElement === $('#fImei'))) return;
+    DEV.other = null; DEV.used.delete(d.udid); noAlert(); checkInfo();
+  }
+  if (ST.state === 'edit' && d.state === 'android' && d.imei && norm($('#fImei').value) === norm(d.imei) && /Attention : l’IMEI tapé/.test(ST.note || '')) { noAlert(); checkInfo(); setState('edit'); }
   /* Samsung whose IMEI came a few seconds later (the reader tries its modem port again): put in the box when still empty */
   if (ST.state === 'edit' && d.state === 'android' && d.udid && d.imei && DEV.used.get(d.udid) === ST.cur.code && !$('#fImei').value.trim()) {
     $('#fImei').value = d.imei; beep('ok'); const m = lookImei(); checkInfo(['IMEI lu sur le téléphone branché.', m].filter(Boolean).join(' ')); setState('edit'); return;
@@ -1462,7 +1483,7 @@ function devApply(d) {
       const old = (ST.note || '').replace(/IMEI pas encore lu : il se mettra tout seul\.|IMEI illisible : [^.]+\. Regarde [^.]+\.|N° de série lu sur l’appareil branché\./g, '').trim();
       $('#fImei').value = d.imei; beep('ok'); const m = lookImei(); checkInfo(['IMEI lu sur l’appareil branché.', old, m].filter(Boolean).join(' ')); setState('edit'); if (here) setTimeout(devNext, 0);
     }
-    else if (box !== norm(d.imei) && box !== norm(d.imei2)) { beep('bad'); checkInfo(`Attention : l’IMEI tapé (${box}) n’est pas celui de l’appareil branché (${d.imei}).`); }
+    else if (devDiff(d, box)) devOther(d, box);
     return;
   }
   /* the reader gave up: « il se mettra tout seul » is no longer true */
@@ -1474,12 +1495,12 @@ function devApply(d) {
   const known = [d.imei, d.imei2, d.sn].filter(Boolean).find(v => ST.x && ST.x.idx.imei.has(norm(v)));
   /* an iPhone always has an IMEI: its serial number alone is not put in the box, the IMEI is awaited (an iPad may have none) */
   const id = known || d.imei || (isPhone(d) ? '' : d.sn); if (!id && !d.sn) return;
+  if (devDiff(d, norm($('#fImei').value))) { DEV.used.set(d.udid, ST.cur.code); return devOther(d, norm($('#fImei').value)); }
   DEV.used.set(d.udid, ST.cur.code); if (!d.imei && !known) DEV.wait.set(d.udid, norm($('#fImei').value) ? '?' : norm(id));
   const cur = norm($('#fImei').value), notes = [];
   if (!id) { if (!cur) notes.push(d.attendImei ? WAITING : NOIMEI); }
   else if (!cur) { $('#fImei').value = id; notes.push((id === d.imei ? 'IMEI' : id === d.imei2 ? 'IMEI 2 (c’est celui que l’Excel connaît)' : 'N° de série' + (known ? ' (c’est lui que l’Excel connaît)' : '')) + ' lu sur l’appareil branché.'); const m = lookImei(); if (m) notes.push(m); }
-  else if (![d.imei, d.imei2, d.sn].map(norm).includes(cur)) notes.push(`Attention : l’IMEI tapé (${cur}) n’est pas celui de l’appareil branché (${id}).`);
-  if (fmOn(d) && !SEG.idl) { SEG.idl = '有id'; DEV.autoId = { udid: d.udid, code: ST.cur.code }; notes.push('« Localiser » est activé : ID coché.'); }
+  if (fmOn(d) && !SEG.idl) { SEG.idl = '有id'; DEV.autoId.set(ST.cur.code, d.udid); notes.push('« Localiser » est activé : ID coché.'); }
   if (!$('#fSku').value.trim()) {
     const L = devSkus(d);
     if (L.length) showSugg(`SKU pour cet ${devLabel(d)} (choisis la couleur)`, L, true);
@@ -1534,18 +1555,19 @@ $('#dev').addEventListener('click', async e => {
 /* Apple accepted the activation: « Localiser » was only a leftover. The ID ticked by the page is unticked (never one ticked by a person);
    a parcel already saved is not changed by itself, it is named */
 function devFreed(udid) {
-  DEV.free.add(udid); const a = DEV.autoId; if (!a || a.udid !== udid) return ''; DEV.autoId = null;
-  if (ST.state === 'edit' && ST.cur && ST.cur.code === a.code) {
+  DEV.free.add(udid); const L = [...DEV.autoId].filter(([, u]) => u === udid).map(([k]) => k); L.forEach(k => DEV.autoId.delete(k)); if (!L.length) return '';
+  if (ST.state === 'edit' && ST.cur && L.includes(ST.cur.code)) {
     if (SEG.idl !== '有id') return ''; SEG.idl = ''; ST.note = (ST.note || '').replace('« Localiser » est activé : ID coché.', '').trim(); segRender(); checkInfo(); setState('edit');
     return 'Pas de blocage iCloud : ID décoché.';
   }
-  const e = DB && DB.list.find(e => e.code === a.code); return e && e.idl === '有id' ? `Pas de blocage iCloud : le colis ${a.code} est noté avec ID, corrige-le avec « Modifier ».` : '';
+  /* another client's Excel may be open meanwhile: looked for in all of them */
+  const e = Object.values(ALL).flatMap(r => r.list || []).filter(e => L.includes(e.code) && e.idl === '有id').pop(); return e ? `Pas de blocage iCloud : le colis ${e.code} est noté avec ID, corrige-le avec « Modifier ».` : '';
 }
 /* a person chose the ID: it is theirs from now on */
-document.querySelectorAll('.seg[data-f="idl"]').forEach(g => g.addEventListener('click', () => { DEV.autoId = null; }));
-async function devPrep(udid) {
+document.querySelectorAll('.seg[data-f="idl"]').forEach(g => g.addEventListener('click', () => { if (ST.cur) DEV.autoId.delete(ST.cur.code); }));
+async function devPrep(udid, auto) {
   DEV_ACT = true; DEV.note = null;
-  let r = null; try { r = await (await fetch(DEV.url.replace('/etat', '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify({ ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value }), signal: AbortSignal.timeout(240000) })).json(); } catch {}
+  let r = null; try { r = await (await fetch(DEV.url.replace('/etat', '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify({ ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value, auto: !!auto }), signal: AbortSignal.timeout(240000) })).json(); } catch {}
   /* it may restart by itself: it stays the device of the parcel it filled, so it does not fill the next one when it comes back */
   DEV.keep.set(udid, Date.now() + 5 * 60e3);
   if (r && r.vientActif) { const t = devFreed(udid); if (t) r.message += ' ' + t; }
@@ -1575,7 +1597,7 @@ async function devAuto(d) {
   if (!a.act || d.state !== 'pret' || d.activation !== 'Unactivated' || !/^iPhone|^iPad/.test(d.productType || '') || d.conflit || d.attendImei) return;
   if (!devTurn('act ' + d.udid) || !await aMine('act ' + d.udid) || DEV_ACT) return;
   DEV_ACT = true; devShow(d);
-  const r = await devPrep(d.udid);
+  const r = await devPrep(d.udid, true);
   devNote(d.udid, r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.', r && r.ok);
 }
 $('#dev').addEventListener('click', async e => {
@@ -3399,6 +3421,7 @@ const R = [
   [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
   [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
   [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
+  [/^Déjà activé : rien de lancé\.$/, '已激活：未执行任何操作。'],
   [/IMEI illisible : carte mère peut-être en panne\. Regarde la boîte ou le tiroir SIM\./g, 'IMEI 无法读取：主板可能有故障。请看盒子或 SIM 卡托。'],
   [/ ?Pas de blocage iCloud : ID décoché\./, ' 没有 iCloud 锁：已取消勾选 ID。'],
   [/ ?Pas de blocage iCloud : le colis (\S+) est noté avec ID, corrige-le avec « Modifier »\./, ' 没有 iCloud 锁：包裹 $1 已登记为有 ID，请用“修改”更正。'],

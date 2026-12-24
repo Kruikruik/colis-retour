@@ -148,7 +148,10 @@ function Read-Device([string]$u) {
   if (-not $lock) { $lock = Find-Val $src 'fm-activation-locked' }
   if (-not $acc) { $acc = Find-Val $src 'fm-account-masked' }
   $d.fmip = $null
-  if ($lock) { $d.fmip = ((From-B64 $lock) -eq 'YES') } elseif ($nv) { $d.fmip = $false }
+  if ($lock) {
+    $lt = From-B64 $lock; if (-not $lt) { $lt = ([string]$lock).Trim() }   # texte en clair au lieu de Base64
+    if ($lt -eq 'YES') { $d.fmip = $true } elseif ($lt -eq 'NO') { $d.fmip = $false }   # autre valeur : inconnu
+  } elseif ($nv) { $d.fmip = $false }
   $d.fmAccount = From-B64 $acc
   # stockage (et Localiser autrement si besoin) : facultatifs, rien de grave s'ils ne sont pas lus
   if ($Tool -eq 'go-ios') {
@@ -434,6 +437,13 @@ function Prepare-Device {
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'Il faut go-ios pour ça.' } }
+  # lancé tout seul par la page : l'état lu au branchement peut être vieux (activé entre-temps à la main ou par 3uTools), on le relit et on ne touche à rien si c'est fait
+  $auto = $false; try { if ($script:Body) { $auto = [bool](($script:Body | ConvertFrom-Json).auto) } } catch {}
+  if ($auto) {
+    $a0 = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'
+    if ($a0) { $c.activation = $a0 }
+    if ($a0 -eq 'Activated') { return [ordered]@{ ok = $true; vientActif = $false; message = 'Déjà activé : rien de lancé.' } }
+  }
   Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Configuration initiale de ' + $c.productType + ' ...') -ForegroundColor Cyan
   $raw = [ordered]@{}; $vientActif = $false
   if ($c.activation -ne 'Activated') {
@@ -609,12 +619,27 @@ async function send(){const s=document.getElementById('st');try{const r=await fe
 </script></body></html>
 '@
 
+# lit la demande jusqu'à la fin de ses en-têtes (ligne vide), même en plusieurs morceaux ; $null si elle est coupée, trop longue (16 Ko) ou trop lente (10 s)
+# ce qui suit les en-têtes (début du corps) reste dans $ms
+function Read-Entete($st, $ms, $buf) {
+  $fin = (Get-Date).AddSeconds(10)
+  while ($true) {
+    $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { return $null }
+    $ms.Write($buf, 0, $n)
+    $t = [System.Text.Encoding]::ASCII.GetString($ms.ToArray())
+    $i = $t.IndexOf("`r`n`r`n", [System.StringComparison]::Ordinal)
+    if ($i -gt 16384) { return $null }
+    if ($i -ge 0) { return $t }
+    if ($ms.Length -ge 16384 -or (Get-Date) -gt $fin) { return $null }
+  }
+}
+
 function Serve-Mobile($client) {
   try {
     $client.ReceiveTimeout = 3000
     $buf = New-Object byte[] 16384; $st = $client.GetStream(); $ms = New-Object System.IO.MemoryStream
-    $n = $st.Read($buf, 0, $buf.Length); if ($n -gt 0) { $ms.Write($buf, 0, $n) }
-    $req = [System.Text.Encoding]::ASCII.GetString($ms.ToArray()); $he = $req.IndexOf("`r`n`r`n"); $body = ''
+    $req = Read-Entete $st $ms $buf; if ($null -eq $req) { return }
+    $he = $req.IndexOf("`r`n`r`n"); $body = ''
     if ($he -ge 0 -and $req -match '(?i)Content-Length:\s*(\d+)') {
       $len = [int64]$Matches[1]
       if ($len -gt 262144) { Send-Raw $client '413 Payload Too Large' 'application/json' '{"ok":false}'; return }
@@ -668,8 +693,7 @@ function Serve($client) {
   try {
     $client.ReceiveTimeout = 2000
     $buf = New-Object byte[] 8192; $st = $client.GetStream(); $ms = New-Object System.IO.MemoryStream
-    $n = $st.Read($buf, 0, $buf.Length); if ($n -gt 0) { $ms.Write($buf, 0, $n) }
-    $req = [System.Text.Encoding]::ASCII.GetString($ms.ToArray())
+    $req = Read-Entete $st $ms $buf; if ($null -eq $req) { return }
     # corps de la demande (réglages Wi-Fi envoyés par la page)
     $script:Body = ''
     $he = $req.IndexOf("`r`n`r`n")
