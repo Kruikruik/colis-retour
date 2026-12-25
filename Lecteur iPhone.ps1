@@ -93,8 +93,10 @@ function To-Bool($v) {
 }
 
 function Get-Udids {
+  $script:ListKo = ''
   if ($Tool -eq 'go-ios') {
     $r = Run $GoIos 'list' 8000
+    if ($r.code -ne 0) { $script:ListKo = [string]$r.code; $script:ListTxt = ([string]$r.err + ' ' + [string]$r.out).Trim() }   # une panne n'est pas « rien de branché »
     $l = Find-Val (Parse-Json $r.out) 'deviceList'
     return @($l | Where-Object { $_ } | ForEach-Object { [string]$_ })
   }
@@ -316,6 +318,30 @@ function Get-Android {
   return [ordered]@{ state = 'android'; udid = $key; brand = $brand; name = $name; model = $model; sn = $sn; imei = $imei; csc = $csc; disk = $disk; com = $com; attendImei = [bool](-not $imei -and $vid -eq '04E8' -and [int]$script:AndTry[$key] -lt 8); at = (Get-Date).ToString('s') }
 }
 
+# aucun téléphone dans la liste : rien de branché, ou une panne ? (25/12 : les deux se ressemblaient, l'erreur de go-ios était perdue)
+# Windows, lui, connaît le téléphone dès que le câble laisse passer les données : 05AC = Apple, 12xx = iPhone et iPad (128x, 1222, 1227 : récupération)
+$script:ListKo = ''; $script:ListTxt = ''; $script:ListN = 0; $script:Dit = $null
+$script:PnpAt = [datetime]::MinValue; $script:Pnp = ''; $script:PnpDepuis = $null
+function Panne-Usb {
+  if ($script:ListKo) {
+    $script:ListN++; if ($script:ListN -lt 2) { return '' }   # une seule fois : le PC était occupé
+    switch ($script:ListKo) { '-1' { return 'go-ios ne répond pas : redémarre le PC.' } '-2' { return 'go-ios ne démarre pas : l''antivirus l''a peut-être bloqué.' } default { return 'Le service Apple de ce PC ne répond pas : redémarre le PC.' } }
+  }
+  $script:ListN = 0
+  if (Get-Conflit) { $script:PnpDepuis = $null; return '' }   # 3uTools ouvert : un flash peut être en cours
+  if (((Get-Date) - $script:PnpAt).TotalSeconds -ge 4) {
+    $script:Pnp = ''
+    foreach ($e in @(Get-CimInstance -ClassName Win32_PnPEntity -Filter "DeviceID LIKE '%VID_05AC&PID_12%'" -ErrorAction SilentlyContinue)) {
+      if ([string]$e.DeviceID -match 'PID_(128[0-9A-F]|1222|1227)') { $script:Pnp = 'recup' } elseif (-not $script:Pnp -and [string]$e.DeviceID -match 'PID_12[9A]') { $script:Pnp = 'vu' }
+    }
+    $script:PnpAt = Get-Date
+    if (-not $script:Pnp) { $script:PnpDepuis = $null } elseif (-not $script:PnpDepuis) { $script:PnpDepuis = Get-Date }
+  }
+  if (-not $script:PnpDepuis -or ((Get-Date) - $script:PnpDepuis).TotalSeconds -lt 6) { return '' }   # à peine branché : on lui laisse le temps
+  if ($script:Pnp -eq 'recup') { return 'iPhone en mode récupération : il ne peut pas être lu. Fais-le redémarrer.' }
+  return 'Windows voit l''iPhone, mais le service Apple ne le donne pas : débranche-le et rebranche-le, sinon redémarre le PC.'
+}
+
 function Poll {
   $ids = @(); if ($Tool) { $ids = @(Get-Udids) }
   if ($ids.Count -eq 0) {
@@ -329,8 +355,16 @@ function Poll {
     }
     if (-not $Tool) { $script:Cur = [ordered]@{ state = 'outil'; message = 'go-ios ou libimobiledevice introuvable' }; return }
     if ($script:Cur.udid) { Write-Host ((Get-Date).ToString('HH:mm:ss') + '  Appareil debranche.') }
-    $script:Cur = [ordered]@{ state = 'aucun'; tool = $Tool }; $script:Paired = @{}; return
+    $p = Panne-Usb
+    if ($p -ne $script:Dit) {   # écrit une fois dans la fenêtre
+      if ($p) { Write-Host ('  ' + $p) -ForegroundColor Red; if ($script:ListKo -and $script:ListTxt) { Write-Host ('  ' + (($script:ListTxt -split "`r?`n")[-1])) -ForegroundColor DarkGray } }
+      elseif (-not $script:ListKo) { Write-Host '  Recherche en marche. Pour l''instant, ce PC ne voit aucun téléphone.' -ForegroundColor DarkGray }
+      $script:Dit = $p
+    }
+    if ($p) { $script:Cur = [ordered]@{ state = 'panne'; tool = $Tool; message = $p } } else { $script:Cur = [ordered]@{ state = 'aucun'; tool = $Tool } }
+    $script:Paired = @{}; return
   }
+  $script:ListN = 0; $script:PnpDepuis = $null; $script:PnpAt = [datetime]::MinValue; $script:Dit = ''
   $u = $ids[0]; $same = ($script:Cur.udid -eq $u)
   if ($same -and $script:Cur.state -eq 'pret') { Retry-Imei; return }
   if ($same -and ((Get-Date) - $script:LastRead).TotalSeconds -lt $(if (Get-Conflit) { 3 } else { 1.2 })) { return }
@@ -353,7 +387,7 @@ function Poll {
 # ou quand 3uTools est ouvert (un autre iPhone peut être en cours de flash : rien de plus qu'avant sur l'USB)
 function Get-Attente {
   if (-not $Tool -or (Get-Conflit)) { return 1500 }
-  if ($script:Cur.state -eq 'aucun') { return 600 }
+  if ($script:Cur.state -eq 'aucun' -or $script:Cur.state -eq 'panne') { return 600 }
   if ($script:Cur.state -eq 'confiance' -or $script:Cur.state -eq 'partiel' -or $script:Cur.state -eq 'lecture') { return 1000 }
   return 1500
 }

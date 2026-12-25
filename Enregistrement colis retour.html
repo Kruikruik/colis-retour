@@ -550,7 +550,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.25-4';
+const VERSION = '2026.12.25-5';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -3916,6 +3916,8 @@ const R = [
   [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
   [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(choisis stockage et couleur\)/, '这台 $1 的型号（选择容量和颜色）'], [/Modèle trouvé avec la commande de cet IMEI : clique la couleur\./g, '已从这个 IMEI 的订单找到型号：请点击颜色。'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
   [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
+  [/Le service Apple de ce PC ne répond pas : redémarre le PC\./, '这台电脑的 Apple 服务没有响应：请重启电脑。'], [/go-ios ne démarre pas : l['’]antivirus l['’]a peut-être bloqué\./, 'go-ios 无法启动：可能被杀毒软件拦截。'], [/go-ios ne répond pas : redémarre le PC\./, 'go-ios 没有响应：请重启电脑。'],
+  [/Windows voit l['’]iPhone, mais le service Apple ne le donne pas : débranche-le et rebranche-le, sinon redémarre le PC\./, 'Windows 能看到 iPhone，但 Apple 服务读不到：请拔下重插，仍不行就重启电脑。'], [/iPhone en mode récupération : il ne peut pas être lu\. Fais-le redémarrer\./, 'iPhone 处于恢复模式，无法读取：请重启手机。'],
   [/iPhone changé entre-temps : rien de lancé\. Regarde lequel est affiché, puis clique à nouveau\./, '期间换了 iPhone：未执行任何操作。请看清显示的是哪一台，再点一次。'], [/Bloqué par un compte iCloud : ID coché\./, '被 iCloud 账号锁住：已勾选 ID。'],
   [/Le collage vide aussi (.+?) sur l’ancienne ligne : si c’était rempli, remets-le après\./, (m, a) => `粘贴也会清空旧行的${a.replace(/« /g, '“').replace(/ »/g, '”').replace(/, /g, '、')}：如果原来有内容，粘贴后请重新填写。`],
   [/Déjà activé : rien de lancé\./, '已激活：未执行任何操作。'], [/^Vérification iCloud dans (\d+) s : laisse-le branché\.$/, '$1 秒后检查 iCloud：请保持连接。'],
