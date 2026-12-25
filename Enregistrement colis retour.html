@@ -550,7 +550,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.25-2';
+const VERSION = '2026.12.25-3';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -761,7 +761,7 @@ async function readXlsx(buf) {
   /* text of a shared / inline string without the phonetic guides (<rPh>) that the WPS adds over Chinese */
   const txt = el => [...el.getElementsByTagName('t')].filter(t => { for (let p = t.parentNode; p && p !== el; p = p.parentNode) if (p.localName === 'rPh') return false; return true; }).map(t => t.textContent).join('');
   if (ss) for (const si of ss.getElementsByTagName('si')) sst.push(txt(si));
-  /* an IMEI / tracking number kept as a number: 3.51848756837149E+14 → 351848756837149, by moving the decimal point in
+  /* an IMEI / tracking number kept as a number: 4.90154203237518E+14 → 490154203237518, by moving the decimal point in
      the text (a float would lose digits past the 15th) */
   const sci = v => {
     const m = /^(\d+)(?:\.(\d+))?[eE]\+(\d+)$/.exec(v); if (!m) return v;
@@ -2148,7 +2148,7 @@ function labelHtml(e, u) {
 }
 function preview() {
   const e = ST.cur && ST.state !== 'idle' ? { code: ST.cur.code, sku: ST.cur.sku ?? $('#fSku').value.trim(), imei: ST.cur.imei ?? $('#fImei').value.trim(), trk: ST.cur.trk ?? $('#fTrk').value.trim(), date: ST.cur.date ?? ($('#fDate').value || today()) }
-    : { code: (ST.x ? ST.x.prefix : 'M6-') + '46-053', sku: 'iPhone 15 128 GB Black - CN', imei: '351848756837149', trk: 'XX127967886JB', date: today() };
+    : { code: (ST.x ? ST.x.prefix : 'M6-') + '46-053', sku: 'iPhone 15 128 GB Black - CN', imei: '490154203237518', trk: 'XX000000005JB', date: today() };
   /* the preview box is 144 px high: 1% of the label height = 1.44 px */
   $('#preview').innerHTML = labelHtml(e, 'px').replace(/(\d+(?:\.\d+)?)px/g, (m, n) => (n * 1.44).toFixed(1) + 'px');
   /* the shift set for the printer, shown on the preview (144 px = 25 mm) */
