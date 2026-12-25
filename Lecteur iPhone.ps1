@@ -428,9 +428,19 @@ function Active-Apple($c) {
   return [ordered]@{ ok = $false; icloud = $(if ($bloque -or (Echec-Type $txt) -eq 'icloud') { 'bloque' } else { '' }); cause = $(if ($bloque) { 'icloud' } else { [string](Echec-Type $txt) }); message = $why; detail = $m; run = $r; state = $etat }
 }
 
+# la page dit pour quel iPhone elle demande. Si un autre a pris sa place entre-temps (2 câbles, échange rapide), rien n'est lancé :
+# sinon la réponse d'Apple pour l'un serait notée sur le colis de l'autre
+function Autre-Iphone {
+  $u = ''; try { if ($script:Body) { $u = [string](($script:Body | ConvertFrom-Json).udid) } } catch {}
+  $c = $script:Cur
+  if (-not $u -or -not $c.udid -or $u -eq [string]$c.udid) { return $null }
+  return [ordered]@{ ok = $false; autre = $true; udid = [string]$c.udid; icloud = ''; cause = ''; message = 'iPhone changé entre-temps : rien de lancé. Regarde lequel est affiché, puis clique à nouveau.' }
+}
+
 # vérification iCloud : l'activation est demandée à Apple (il faut Internet sur ce PC), qui refuse si l'iPhone est bloqué par un compte iCloud.
 # Rien d'autre n'est fait : l'iPhone reste sur l'écran « Bonjour »
 function Activate-Device {
+  $x = Autre-Iphone; if ($x) { return $x }
   if (Get-Conflit -Force) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
@@ -497,6 +507,7 @@ function Wifi-Profile([string]$ssid, [string]$pwd) {
 
 # passer les écrans de démarrage (comme 3uTools) : l'iPhone doit être sur l'écran « Bonjour » ; il sera effacé après les tests
 function Prepare-Device {
+  $x = Autre-Iphone; if ($x) { return $x }
   if (Get-Conflit -Force) { return [ordered]@{ ok = $false; message = '3uTools est ouvert (même réduit près de l''horloge) : utilise « Skip Setup » dans 3uTools, ou quitte-le complètement avant de réessayer.' } }
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
@@ -761,7 +772,7 @@ function Serve($client) {
     $origin = ''; if ($req -match '(?im)^Origin:\s*(.+)$') { $origin = $Matches[1].Trim() }
     if ($origin -and $origin -ne 'null') { Send $client 200 '{"refuse":true}'; return }
     if ($parts[0] -eq 'OPTIONS') { Send $client 204 '' }
-    elseif ($path -like '/etat*') { $o = $script:Cur; if ($o -is [System.Collections.IDictionary]) { $o['conflit'] = Get-Conflit }; Send $client 200 (To-Json $o) }
+    elseif ($path -like '/etat*') { $o = $script:Cur; if ($o -is [System.Collections.IDictionary]) { $o['conflit'] = Get-Conflit; $o['vu'] = [long]($script:VuA.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds; if ($path -like '*vite=1*' -and -not $o['conflit']) { $script:next = Get-Date } }; Send $client 200 (To-Json $o) }
     elseif ($path -match '^/brut(\?|$)') { Send $client 200 (To-Json $script:Raw) }
     elseif ($path -like '/activer*') {
       # activer l'iPhone branché (comme 3uTools) : seulement depuis la page ouverte sur ce PC (origine « null »), jamais depuis un site
@@ -821,10 +832,11 @@ try { $listener.Start() } catch { Write-Host "  Le lecteur est deja lance (port 
 $script:MobileOn = $false
 try { $mlist = New-Object System.Net.Sockets.TcpListener -ArgumentList ([System.Net.IPAddress]::Any), $MobilePort; $mlist.Start(); $script:MobileOn = $true } catch { Write-Host "  Page de tests mobile indisponible (port $MobilePort) : $_" -ForegroundColor DarkGray }
 
-$next = Get-Date
+$script:VuA = Get-Date   # début de la dernière recherche réussie : l'appareil affiché était branché à ce moment-là
+$script:next = Get-Date
 while ($true) {
   while ($listener.Pending()) { Serve ($listener.AcceptTcpClient()) }
   if ($script:MobileOn) { while ($mlist.Pending()) { Serve-Mobile ($mlist.AcceptTcpClient()) } }
-  if ((Get-Date) -ge $next) { try { Poll } catch { Write-Host ('  ' + $_) -ForegroundColor Red }; $next = (Get-Date).AddMilliseconds((Get-Attente)) }
+  if ((Get-Date) -ge $script:next) { $t = Get-Date; try { Poll; $script:VuA = $t } catch { Write-Host ('  ' + $_) -ForegroundColor Red }; $script:next = (Get-Date).AddMilliseconds((Get-Attente)) }
   Start-Sleep -Milliseconds 100
 }

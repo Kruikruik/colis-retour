@@ -550,7 +550,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.25-3';
+const VERSION = '2026.12.25-4';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -1674,9 +1674,12 @@ function beep(kind) {
    Ne remplace jamais ce qui est déjà tapé. Sans le lecteur, rien ne change. ---------- */
 /* wait: iPhone / iPad read without its IMEI → the serial number put in the box meanwhile ('' = none) · keep: just activated, it may restart by itself
    note: what was done by itself for the plugged device */
-const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map(), wait: new Map(), keep: new Map(), note: null, free: new Set(), autoId: new Map(), other: null };
+const DEV = { url: 'http://127.0.0.1:41990/etat', fails: 0, used: new Map(), wait: new Map(), keep: new Map(), note: null, free: new Set(), lock: new Set(), autoId: new Map(), other: null, since: 0, tm: 0, busy: false, ask: false };
 /* free: Apple has just activated it, so no iCloud lock, whatever its memory still says · autoId: code of each parcel whose ID was ticked by the page, not by a person → its device
    other: the plugged device is not the one of the parcel (another IMEI in the box) */
+/* since: when this parcel was opened. The reader looks at the cable every 1,5 s: a device it saw before that may be unplugged already, so it fills nothing until seen again
+   (d.seen: when it was seen for sure. A reader from before 25-4 does not say it: 2 s are counted) */
+const devOld = d => ST.state === 'edit' && !ST.mod && !!d.udid && d.seen < DEV.since;
 const fmOn = d => d.fmip === true && !DEV.free.has(d.udid);
 const devNote = (udid, t, ok) => { DEV.note = { udid, t, ok }; if (DEV.last) devShow(DEV.last); };
 const devNoteHtml = d => DEV.note && DEV.note.udid === d.udid ? `<div class="${DEV.note.ok === 'bad' ? 'dev-bad' : DEV.note.ok ? 'dev-ok' : 'dev-warn'}">${esc(DEV.note.t)}</div>` : '';
@@ -1835,6 +1838,7 @@ function devOther(d, cur) {
 const devReg = d => { const L = devNums(d), h = new Date(Date.now() - 12 * 3600e3).toISOString(), e = DB.list.find(e => e.imei && L.includes(norm(e.imei)) && e.code !== (ST.cur || {}).code && String(e.upd || e.at || '') > h); return e ? e.code : ''; };
 const cmdSg = () => ST.sgCmd && $('#suggRow').style.display !== 'none';   /* the SKUs of the order are on screen: more precise than those of the model */
 function devApply(d) {
+  if ((DEV.ask = devOld(d))) return;
   /* « Faire confiance » not accepted yet: the model is known, not the storage */
   if (ST.state === 'edit' && d.state === 'partiel' && d.udid && (IPH[d.productType] || IPD[d.productType]) && !DEV.used.has(d.udid) && !(ST.sg && ST.sg.code === ST.cur.code) && devSg(d) && !$('#fSku').value.trim() && !ST.auto && !cmdSg()) sgHome();
   if (ST.state === 'edit' && DEV.other && DEV.other.code !== ST.cur.code) { if (DEV.used.get(DEV.other.udid) === DEV.other.code) DEV.used.delete(DEV.other.udid); DEV.other = null; }   /* plugged in during the parcel before, for this one */
@@ -1886,9 +1890,10 @@ function devApply(d) {
   if (!id) { if (!cur) notes.push(d.attendImei ? WAITING : NOIMEI); }
   else if (!cur) { $('#fImei').value = id; notes.push((id === d.imei ? 'IMEI' : id === d.imei2 ? 'IMEI 2 (c’est celui que l’Excel connaît)' : 'N° de série' + (known ? ' (c’est lui que l’Excel connaît)' : '')) + ' lu sur l’appareil branché.'); const m = lookImei(); if (m) notes.push(m); }
   if (fmOn(d) && !SEG.idl) { SEG.idl = '有id'; DEV.autoId.set(ST.cur.code, d.udid); notes.push('« Localiser » est activé : ID coché.'); }
+  if (DEV.lock.has(d.udid) && !SEG.idl) { SEG.idl = '有id'; DEV.autoId.set(ST.cur.code, d.udid); notes.push('Bloqué par un compte iCloud : ID coché.'); }
   const any = devSg(d);
   if (!$('#fSku').value.trim() && !ST.auto && !cmdSg()) { sgHome(); if (!any && (IPH[d.productType] || IPD[d.productType])) notes.push(`Aucun SKU « ${devLabel(d)} » dans l’Excel : tape-le.`); }
-  beep(fmOn(d) ? 'bad' : 'ok');
+  beep(fmOn(d) || DEV.lock.has(d.udid) ? 'bad' : 'ok');
   checkInfo(notes.join(' ')); setState('edit'); setTimeout(devNext, 0);
 }
 const WKEY = 'colisRetour.wifi';
@@ -1945,7 +1950,7 @@ async function devFlux(q) {
 }
 const devSay = r => r ? r.message + (r.ok ? '' : r.detail ? ' (' + r.detail.slice(0, 160) + ')' : '') : 'Le lecteur ne répond pas : l’activation n’a pas pu être lancée.';
 /* « Vérifier l'iCloud »: Apple is asked, nothing is configured. The answer stays written under the device */
-async function devCheck(udid, auto) { const r = await devPrep(udid, auto, true); beep(r && r.ok ? 'ok' : 'bad'); devNote(udid, devSay(r), r && r.icloud === 'bloque' ? 'bad' : r && r.ok); }
+async function devCheck(udid, auto) { const r = await devPrep(udid, auto, true); beep(r && r.ok ? 'ok' : 'bad'); devNote(r && r.autre ? r.udid : udid, devSay(r), r && r.icloud === 'bloque' ? 'bad' : r && r.ok); }
 $('#dev').addEventListener('click', e => { if (!e.target.closest('#devIc') || DEV_ACT) return; const d = DEV.last || {}; AUTO_T = [d.udid, AUTO_T[1], true]; aMine('act ' + d.udid); devCheck(d.udid); });
 $('#dev').addEventListener('click', async e => {
   if (!e.target.closest('#devAct') || DEV_ACT) return;
@@ -1958,7 +1963,7 @@ $('#dev').addEventListener('click', async e => {
 /* Apple accepted the activation: « Localiser » was only a leftover. The ID ticked by the page is unticked (never one ticked by a person);
    a parcel already saved is not changed by itself, it is named */
 function devFreed(udid) {
-  DEV.free.add(udid); const L = [...DEV.autoId].filter(([, u]) => u === udid).map(([k]) => k); L.forEach(k => DEV.autoId.delete(k)); if (!L.length) return '';
+  DEV.free.add(udid); DEV.lock.delete(udid); const L = [...DEV.autoId].filter(([, u]) => u === udid).map(([k]) => k); L.forEach(k => DEV.autoId.delete(k)); if (!L.length) return '';
   if (ST.state === 'edit' && ST.cur && L.includes(ST.cur.code)) {
     if (SEG.idl !== '有id') return ''; SEG.idl = ''; ST.note = (ST.note || '').replace('« Localiser » est activé : ID coché.', '').trim(); segRender(); checkInfo(); setState('edit');
     return 'Pas de blocage iCloud : ID décoché.';
@@ -1968,7 +1973,7 @@ function devFreed(udid) {
 }
 /* Apple says it is locked: the ID is ticked on the parcel this device filled; a parcel already saved is not changed by itself, it is named */
 function devLocked(udid) {
-  const k = DEV.used.get(udid); DEV.free.delete(udid); if (!k) return '';
+  const k = DEV.used.get(udid); DEV.free.delete(udid); DEV.lock.add(udid); if (!k) return '';
   if (ST.state === 'edit' && ST.cur && ST.cur.code === k && !ST.mod) {
     if (SEG.idl) return SEG.idl === '有id' ? '' : 'Choisis « Compte iCloud / Google » pour ce colis.';
     SEG.idl = '有id'; DEV.autoId.set(k, udid); segRender(); checkInfo(); setState('edit'); return 'ID coché.';
@@ -1979,8 +1984,9 @@ function devLocked(udid) {
 document.querySelectorAll('.seg[data-f="idl"]').forEach(g => g.addEventListener('click', () => { if (ST.cur) DEV.autoId.delete(ST.cur.code); }));
 async function devPrep(udid, auto, verif) {
   DEV_ACT = true; DEV.note = null; barOn(verif ? 'verif' : 'config', verif || (DEV.last || {}).activation === 'Unactivated' ? 'apple' : 'ecrans'); if (DEV.last) devShow(DEV.last);
-  let r = null; try { r = await devFlux(await fetch(DEV.url.replace('/etat', verif ? '/activer' : '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify(verif ? { auto: !!auto, suivi: true } : { ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value, auto: !!auto, suivi: true }), signal: AbortSignal.timeout(240000) })); } catch {}
+  let r = null; try { r = await devFlux(await fetch(DEV.url.replace('/etat', verif ? '/activer' : '/activer-config'), { method: 'POST', cache: 'no-store', body: JSON.stringify(verif ? { udid, auto: !!auto, suivi: true } : { udid, ssid: $('#wSsid').value.trim(), pwd: $('#wPwd').value, auto: !!auto, suivi: true }), signal: AbortSignal.timeout(240000) })); } catch {}
   if (r) { BAR.fin = true; barDraw(); await new Promise(z => setTimeout(z, 350)); } barOff();
+  if (r && r.autre) { aRetry('act ' + udid); DEV_ACT = false; if (DEV.last) devShow(DEV.last); return r; }   /* another device took its place: nothing was done, and nothing is said about this one */
   /* it may restart by itself: it stays the device of the parcel it filled, so it does not fill the next one when it comes back */
   DEV.keep.set(udid, Date.now() + 5 * 60e3);
   if (r && r.vientActif) { const t = devFreed(udid); if (t) r.message += ' ' + (/^Pas de blocage iCloud/.test(r.message) ? t.replace(/^Pas de blocage iCloud : /, '').replace(/^./, c => c.toUpperCase()) : t); }
@@ -2036,17 +2042,18 @@ $('#dev').addEventListener('click', e => {
   $('#fImei').value = d.imei || d.sn; const m = lookImei(); checkInfo(m || 'IMEI remplacé par celui de l’appareil branché.'); setState('edit'); devShow(d); if (other) devApply(d);
 });
 async function devPoll() {
+  DEV.busy = true;
   /* « Passer la configuration » running: the reader is busy with the iPhone, it is not asked anything else */
-  if (DEV_ACT) { setTimeout(devPoll, 1500); return; }
-  let d = null;
-  try { const r = await fetch(DEV.url, { cache: 'no-store', signal: AbortSignal.timeout(4000) }); d = await r.json(); DEV.fails = 0; } catch { DEV.fails++; }
+  if (DEV_ACT) { DEV.busy = false; DEV.tm = setTimeout(devPoll, 1500); return; }
+  let d = null; const at = Date.now(); if (DEV.since > at) DEV.since = at;
+  try { const r = await fetch(DEV.url + (DEV.ask ? '?vite=1' : ''), { cache: 'no-store', signal: AbortSignal.timeout(4000) }); d = await r.json(); if (d) d.seen = d.vu || at - 2000; DEV.fails = 0; } catch { DEV.fails++; }
   if (d || (DEV.fails > 2 && !DEV_ACT)) { DEV.last = d; devShow(d); fieldStat(); }   /* while activating, the reader is busy: keep what is shown */
   if (d) {
     for (const k of [...DEV.used.keys()]) if (k !== d.udid && !(DEV.keep.get(k) > Date.now())) { DEV.used.delete(k); DEV.wait.delete(k); }   /* unplugged: plugging it again fills again */
     devApply(d); await devAuto(d).catch(e => { DEV_ACT = false; setTimeout(() => { throw e; }); });
   }
   /* form open and no IMEI yet: the plugged device is asked for more often */
-  setTimeout(devPoll, !d ? 5000 : ST.state === 'edit' && !$('#fImei').value.trim() ? 600 : 1500);
+  DEV.busy = false; DEV.tm = setTimeout(devPoll, !d ? 5000 : DEV.ask ? 250 : ST.state === 'edit' && !$('#fImei').value.trim() ? 600 : 1500);
 }
 devPoll();
 function fillCars(extra) {
@@ -2071,7 +2078,8 @@ $('#bNew').onclick = () => {
   ST.cur = { code };
   $('#fSku').value = ''; $('#fImei').value = ''; $('#fTrk').value = ''; $('#fTrk2').value = ''; $('#fOrd').value = ''; ST.trkDone = ''; ST.pre = null; ST.extra = {}; ST.note = ''; $('#suggRow').style.display = 'none'; SEG.idl = ''; SEG.pw = ''; SEG.dp = []; setCar('chronopost'); CARAUTO = CARMAN = false; ST.warn = []; ST.auto = ''; ST.sg = null; ST.amb = []; ST.sgCmd = false; ST.af = {}; FOLD.t2 = FOLD.car = false; $('#fDate').value = today();
   ageShow(); oldShow(); msg(''); setState('edit'); const ce = $('#code'); ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); $('#fTrk').focus();
-  if (DEV.last) devApply(DEV.last);   /* a device already plugged in: read now, not at the next tick */
+  /* a device already plugged in: asked for again now, it may have been unplugged since the last reading (25/12) */
+  DEV.since = Date.now(); if (DEV.last && DEV.last.udid) { DEV.ask = true; if (!DEV.busy) { clearTimeout(DEV.tm); devPoll(); } }
 };
 /* an IMEI already seen is normal (some phones come back many times): shown as information only.
    A tracking number already registered usually means the same parcel twice: asks before printing. */
@@ -2257,6 +2265,23 @@ function lineOf(e) {
   if (e.rowVals) for (let i = 0; i < a.length; i++) if (isSerial(a[i], x.head[i])) a[i] = serialDate(a[i]);
   return Array.from(a, v => String(v ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t');
 }
+/* a line corrected here goes over the one already in the WPS (25/12). lineOf stops at its last filled cell and leaves the other columns empty, right for a new row; over an old one,
+   what the correction took off must be emptied, and what the tool does not fill (备注, 是否有配件…) must stay as the Excel has it */
+const LINE = ['ws', 'qty', 'code', 'sku', 'imei', 'shop', 'car', 'trk', 'date', 'trk2', 'idl', 'pw', 'dp'];
+function pasteLine(e) {
+  const l = lineOf(e); if (!e.was) return l;
+  const x = ST.x, own = new Map(LINE.filter(k => x.map[k] != null).map(k => [x.map[k], k])), r = oldRow(e), a = l.split('\t');
+  return Array.from({ length: Math.max(a.length, ...[...own.keys()].map(i => i + 1)) }, (_, i) => {
+    const v = a[i] || '', k = own.get(i); if (!r || (k && v)) return v;
+    const w = String(isSerial(r[i], x.head[i]) ? serialDate(r[i]) : r[i] ?? '').replace(/[\t\n\r]+/g, ' '); return k && (e.was[k] || []).includes(norm(w)) ? '' : w;
+  }).join('\t');
+}
+/* its old row is not in the Excel dropped here: the columns this tool does not fill are named, when the client uses them */
+function pasteLoses(e) {
+  const x = ST.x; if (!e.was || oldRow(e)) return ''; const own = new Set(LINE.map(k => x.map[k])), n = pasteLine(e).split('\t').length;
+  const L = x.head.slice(0, n).map((h, i) => [String(h || '').replace(/\s+/g, ''), i]).filter(([h, i]) => h && !own.has(i) && x.rows.slice(-300).some(r => String(r[i] ?? '').trim())).map(([h]) => '« ' + h + ' »');
+  return L.length ? `\nLe collage vide aussi ${L.join(', ')} sur l’ancienne ligne : si c’était rempli, remets-le après.` : '';
+}
 async function copyText(t) {
   /* same fix as on the Stock DJTECH site: Windows line ends and a line end after the last line, so the WPS takes it
      as table data and leaves the IMEI as it is (without, it put a ' in front of the IMEI) */
@@ -2267,7 +2292,7 @@ async function copyText(t) {
 }
 $('#bCopy').onclick = async () => {
   const e = ST.cur; if (!e || !e.printed) return;
-  if (await copyText(lineOf(e))) { e.copied = true; e.upd = new Date().toISOString(); saveAll(); setState('copied'); renderList(); msg('Ligne ' + e.code + ' copiée : ' + pasteWhere(e), 'ok'); }
+  if (await copyText(pasteLine(e))) { e.copied = true; e.upd = new Date().toISOString(); saveAll(); setState('copied'); renderList(); msg('Ligne ' + e.code + ' copiée : ' + pasteWhere(e), 'ok'); }
   else msg('La copie n’a pas marché. Réessaie.', 'err');
 };
 $('#bCopyAll').onclick = async () => {
@@ -2289,12 +2314,12 @@ function startMod(code) {
 }
 async function saveMod() {
   const w = checkInfo(); if (w.warn.length && !confirm(w.warn.join('\n') + '\n\nEnregistrer quand même ?')) return;
-  const e = ST.mod, old = { sku: e.sku, imei: e.imei }, before = lineOf(e), was = e.was;
+  const e = ST.mod, old = { sku: e.sku, imei: e.imei }, before = lineOf(e), was = e.was, again = e.copied;
   Object.assign(e, { sku: $('#fSku').value.trim(), imei: $('#fImei').value.replace(/\s+/g, ''), trk: norm($('#fTrk').value), car: $('#fCar').value.trim(), date: $('#fDate').value || today(), trk2: norm($('#fTrk2').value), idl: SEG.idl, pw: SEG.pw, dp: SEG.dp.join(' '), ord: $('#fOrd').value.trim(), upd: new Date().toISOString() });
   keepWas(e, was, before);
-  const copied = await copyText(lineOf(e)); e.copied = copied; if (copied) { e.upd = new Date().toISOString(); ST.x.miss.delete(e.code); ST.x.old.delete(e.code); } saveAll();
+  const copied = await copyText(pasteLine(e)); e.copied = copied; if (copied) { e.upd = new Date().toISOString(); ST.x.miss.delete(e.code); ST.x.old.delete(e.code); } saveAll();
   ST.mod = null; ST.cur = e; ST.last = e; setState(copied ? 'copied' : 'printed'); renderList();
-  msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + (e.rowNum ? ' (ligne ' + e.rowNum + ')' : '') + '.' : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
+  msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + (e.rowNum || oldRow(e) ? ' (ligne ' + (oldRow(e) || { _r: e.rowNum })._r + ')' : '') + '.' + (again ? pasteLoses(e) : '') : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
 }
 /* « Annuler la modification »: leaves the line as it was */
 $('#bCancelMod').onclick = () => {
@@ -2316,7 +2341,7 @@ function renderList() {
 const onList = async e => {
   const nw = e.target.closest('button.rc'); if (nw) { recode(nw.dataset.code); return; }
   const c = e.target.closest('button.cp');
-  if (c) { const ent = DB.list.find(x => x.code === c.dataset.code); if (ent && await copyText(lineOf(ent))) { ent.copied = true; ent.upd = new Date().toISOString(); ST.x.miss.delete(ent.code); ST.x.old.delete(ent.code); saveAll(); if (ST.state === 'printed' && ST.cur === ent) setState('copied'); renderList(); msg('Ligne ' + ent.code + ' copiée : ' + pasteWhere(ent), 'ok'); } return; }
+  if (c) { const ent = DB.list.find(x => x.code === c.dataset.code); if (ent && await copyText(pasteLine(ent))) { ent.copied = true; ent.upd = new Date().toISOString(); ST.x.miss.delete(ent.code); ST.x.old.delete(ent.code); saveAll(); if (ST.state === 'printed' && ST.cur === ent) setState('copied'); renderList(); msg('Ligne ' + ent.code + ' copiée : ' + pasteWhere(ent), 'ok'); } return; }
   const md = e.target.closest('button.mod'); if (md) { startMod(md.dataset.code); return; }
   const b = e.target.closest('button.del'); if (!b) return;
   const code = b.dataset.code, ent = DB.list.find(x => x.code === code); if (!ent) return;
@@ -3891,6 +3916,8 @@ const R = [
   [/Retrouvé dans la feuille « (.+?) »(?: : commande (\S+))?\./g, (m, a, b) => '在工作表“' + a + '”中找到' + (b ? '：订单 ' + b : '') + '。'],
   [/^SKU pour cet (.+) \(choisis la couleur\)/, '这台 $1 的型号（选择颜色）'], [/^SKU pour cet (.+) \(choisis stockage et couleur\)/, '这台 $1 的型号（选择容量和颜色）'], [/Modèle trouvé avec la commande de cet IMEI : clique la couleur\./g, '已从这个 IMEI 的订单找到型号：请点击颜色。'], [/^SKU pour cet (.+) \(couleur probable : (.+), en premier\)/, '这台 $1 的型号（可能的颜色：$2，排在前面）'],
   [/^SKU pour ce (.+) \(choisis (?:la couleur|stockage et couleur)\)/, '这台 $1 的型号（选择容量和颜色）'], [/^SKU de cet IMEI dans l’Excel :/, 'Excel 中这个 IMEI 的型号：'],
+  [/iPhone changé entre-temps : rien de lancé\. Regarde lequel est affiché, puis clique à nouveau\./, '期间换了 iPhone：未执行任何操作。请看清显示的是哪一台，再点一次。'], [/Bloqué par un compte iCloud : ID coché\./, '被 iCloud 账号锁住：已勾选 ID。'],
+  [/Le collage vide aussi (.+?) sur l’ancienne ligne : si c’était rempli, remets-le après\./, (m, a) => `粘贴也会清空旧行的${a.replace(/« /g, '“').replace(/ »/g, '”').replace(/, /g, '、')}：如果原来有内容，粘贴后请重新填写。`],
   [/Déjà activé : rien de lancé\./, '已激活：未执行任何操作。'], [/^Vérification iCloud dans (\d+) s : laisse-le branché\.$/, '$1 秒后检查 iCloud：请保持连接。'],
   [/IMEI illisible : carte mère peut-être en panne\. Regarde la boîte ou le tiroir SIM\./g, 'IMEI 无法读取：主板可能有故障。请看盒子或 SIM 卡托。'],
   [/ ?Pas de blocage iCloud : ID décoché\./, ' 没有 iCloud 锁：已取消勾选 ID。'], [/ ID (coché|décoché)\.$/, (m, a) => a === 'coché' ? ' 已勾选 ID。' : ' 已取消勾选 ID。'],
