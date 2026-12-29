@@ -574,7 +574,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.29-1';
+const VERSION = '2026.12.30-1';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -689,8 +689,8 @@ function checkLost(fileAt) {
   }
 }
 function lostMsg() {
-  const by = s => DB.list.filter(e => lineState(e) === s).map(e => e.code), c = by('clash'), m = by('miss'), w = by('old'), t = (ST.x && ST.x.twice) || [], few = a => a.slice(0, 5).join(', ') + (a.length > 5 ? '…' : ''); if (!c.length && !m.length && !w.length && !t.length) return;
-  msg([c.length ? `Code déjà pris par un autre colis : ${few(c)}. Clique « Nouveau code » dans la liste.` : '', m.length ? `Copié mais absent de cet Excel : ${few(m)}. Vérifie dans le WPS, puis recopie.` : '', w.length ? `Corrigé ici, mais le WPS a encore l’ancienne ligne : ${few(w)}. Clique « Copier », puis colle-la à la place de l’ancienne.` : '', t.length ? `Code présent deux fois dans cet Excel : ${few(t)}. Ligne collée deux fois ? Efface celle en trop dans le WPS.` : ''].filter(Boolean).join('\n'), c.length ? 'err' : 'warn'); beep('bad');
+  const by = s => DB.list.filter(e => lineState(e) === s).map(e => e.code), c = by('clash'), m = by('miss'), w = by('old'), t = (ST.x && ST.x.twice) || [], z = (ST.x && ST.x.reste) || [], few = a => a.slice(0, 5).join(', ') + (a.length > 5 ? '…' : ''); if (!c.length && !m.length && !w.length && !t.length && !z.length) return;
+  msg([c.length ? `Code déjà pris par un autre colis : ${few(c)}. Clique « Nouveau code » dans la liste.` : '', m.length ? `Copié mais absent de cet Excel : ${few(m)}. Vérifie dans le WPS, puis recopie.` : '', w.length ? `Corrigé ici, mais le WPS a encore l’ancienne ligne : ${few(w)}. Clique « Copier », puis colle-la à la place de l’ancienne.` : '', t.length ? `Code présent deux fois dans cet Excel : ${few(t)}. Ligne collée deux fois ? Efface celle en trop dans le WPS.` : '', z.length ? `Déjà enregistré, mais encore dans la zone du client : ${few(z)}. Vide ces lignes dans le WPS.` : ''].filter(Boolean).join('\n'), c.length ? 'err' : 'warn'); beep('bad');
 }
 /* the age of the Excel is looked at again for each new parcel, not only when it is opened */
 function ageShow() {
@@ -933,11 +933,16 @@ async function openFile(f) {
     DB = ALL[x.prefix] || (ALL[x.prefix] = { used: [], list: [] });
     DB.used = DB.used.filter(c => !x.codes.has(norm(c)));
     x.twice = x.dups.filter(c => DB.list.some(e => norm(e.code) === c && inExcel(e) === 'same'));
+    /* the zone of the client: rows prepared under the registered ones, after an empty row. Colleagues cut them from there (30/12): the line goes under the last code */
+    { let b = null; const full = new Set(); for (const r of x.rows) { if (r.some(v => String(v ?? '').trim())) full.add(r._r); const q = parseCode(norm(r[mp.code])); if (q && q.p === norm(x.prefix) && (!b || q.n > b.n || (q.n === b.n && r._r > b.r))) b = { n: q.n, r: r._r }; } x.zone = b && !full.has(b.r + 1) ? b.r : Infinity; }
+    const pasted = DB.list.filter(e => inZone(e) && inExcel(e) === 'same');
     DB.list = DB.list.filter(e => inExcel(e) !== 'same');   /* in the Excel: done; a code taken by another parcel stays, see inExcel */
     x.fileAt = f.lastModified || Date.now();
     /* rows prepared with an order number but no tracking number (A9): found by the order. ordDone: orders that already have a registered row */
     x.preOrd = new Map(); x.ordDone = new Map();
     if (mp.ord != null) for (const r of x.rows) { const k = norm(r[mp.ord]), c = String(r[mp.code] || '').trim(); if (k.length < 4 || !/\d/.test(k)) continue; if (c) x.ordDone.set(k, c); else if (!norm(r[mp.trk])) { const L = x.preOrd.get(k); if (L) L.push(r); else x.preOrd.set(k, [r]); } }
+    /* pasted under the last code, but its row is still in the zone of the client: said once */
+    x.reste = pasted.map(e => { const r = ((isOrdRow(e.rowVals) ? x.preOrd.get(norm(e.rowVals[mp.ord])) : x.pre.get(norm(e.rowVals[mp.trk]))) || []).find(r => ['imei', 'sku'].every(k => mp[k] == null || norm(r[mp[k]]) === norm(e.rowVals[mp[k]]))); return r ? `ligne ${r._r} (${e.code})` : ''; }).filter(Boolean);
     /* announced rows may have moved in this newer Excel: found again by their tracking number; gone → the line goes on a new row */
     const busy = new Set(), sig = r => ['imei', 'sku'].map(k => mp[k] != null ? norm(r[mp[k]]) : '').join('|');
     for (const e of DB.list) { if (!e.rowNum) continue; if (isOrdRow(e.rowVals)) { const r = (x.preOrd.get(norm(e.rowVals[mp.ord])) || []).filter(r => !busy.has(r)).find(r => sig(r) === sig(e.rowVals)); if (r) { busy.add(r); e.rowNum = r._r; e.rowVals = Array.from(r, v => v ?? ''); } else { delete e.rowNum; delete e.rowVals; } continue; } const C = (x.pre.get(norm(e.rowVals && e.rowVals[mp.trk]) || norm(e.trk)) || []).filter(r => !busy.has(r)), r = e.rowVals && norm(e.rowVals[mp.trk]) ? C.find(r => sig(r) === sig(e.rowVals)) || (C.length === 1 ? C[0] : null) : null;
@@ -1661,6 +1666,9 @@ function prePick() {
   const R = im ? L.filter(r => !preId(r)) : L, S = sk ? R.filter(r => skuKey(preSku(r)) === sk) : R, one = a => a.length === 1 || (a.length > 1 && a.every(r => !preId(r) && skuKey(preSku(r)) === skuKey(preSku(a[0])))) ? a[0] : null;
   return S.length ? one(S) : one(R.filter(r => !preSku(r)));
 }
+/* is this prepared row (or the one of this entry) in the zone of the client? */
+const inZone = e => { const n = e && (e._r || e.rowNum); return !!n && n > ST.x.zone && !norm((e.rowVals || e)[ST.x.map.code]); };
+const foundIn = r => inZone(r) ? `Retrouvé dans la zone du client (ligne ${r._r}) : ses infos sont reprises.` : `Colis déjà annoncé dans l'Excel (ligne ${r._r}) : sa ligne sera complétée.`;
 /* a row prepared with its order, without a tracking number */
 const isOrdRow = r => { const mp = ST.x.map; return !!r && mp.ord != null && !norm(r[mp.trk]) && !norm(r[mp.code]) && !!norm(r[mp.ord]); };
 /* the prepared rows of an order; the one of the parcel being filled in is still its own after « Imprimer » */
@@ -1673,7 +1681,7 @@ const ordOne = k => { const L = ordRows(k); return L.length && !ST.x.ordDone.has
 function ordTake(r, by) {
   const mp = ST.x.map, sku = preSku(r), shop = mp.shop != null ? String(r[mp.shop] ?? '').trim() : ''; ST.pre = ST.ordR = r; ST.ordBy = by; if (shop) ST.extra.shop = shop;
   if (sku && !$('#fSku').value.trim()) autoSku(by, sku, true);   /* already written in the client's row: kept as it is */
-  return `Colis déjà annoncé dans l'Excel (ligne ${r._r}) : sa ligne sera complétée.`;
+  return foundIn(r);
 }
 /* ---------- search by order number: any part of it. First the prepared rows, then the orders already registered, then those of the other sheets ---------- */
 const ORD = { items: [], i: -1 };
@@ -1763,14 +1771,14 @@ function trkFill(t) {
     const g = k => mp[k] != null ? String(pre[mp[k]] ?? '').trim() : '';
     fill(g('sku'), preId(pre) ? g('imei') : '', g('ord'), g('shop'), true);   /* a SKU already written in the client's row is kept as it is */
     byOrd(g('ord'));
-    return `Colis déjà annoncé dans l'Excel (ligne ${pre._r}) : sa ligne sera complétée.` + end();
+    return foundIn(pre) + end();
   }
-  if (ST.ordR && !x.idx.trk.has(t)) return `Colis déjà annoncé dans l'Excel (ligne ${ST.ordR._r}) : sa ligne sera complétée.`;
+  if (ST.ordR && !x.idx.trk.has(t)) return foundIn(ST.ordR);
   const o = x.idx.trk.get(t);
   if (o) {
     const A = x.idx.trkAll.get(t); look(A); const ord = many(A, 'ord', norm) ? '' : o.ord;
     if (ord && !ST.mod && !ST.ordR && !$('#fOrd').value.trim()) { const r = ordOne(norm(ord)); if (r) { ST.amb = []; $('#fOrd').value = ord; afPut('trk', '#fOrd', ord); return ordTake(r, 'trk'); } }
-    if (ST.ordR) return `Colis déjà annoncé dans l'Excel (ligne ${ST.ordR._r}) : sa ligne sera complétée.`;
+    if (ST.ordR) return foundIn(ST.ordR);
     fill(o.sku, o.imei, ord, o.shop); if (ord) byOrd(ord);
     return `Retrouvé dans la feuille « ${o.sheet} »` + (ord ? ` : commande ${ord}` : '') + '.' + end();
   }
@@ -2405,7 +2413,7 @@ $('#bReprint').onclick = () => {
 };
 
 /* ---------- copy for the WPS: each value in its own column of this Excel, from column A ---------- */
-const pasteWhere = e => oldRow(e) ? `dans le WPS, clique sur la case A de la LIGNE ${oldRow(e)._r} (l’ancienne ligne de ${e.code}, à remplacer) puis Ctrl+V.` : e.rowNum ? `dans le WPS, clique sur la case A de la LIGNE ${e.rowNum} (la ligne déjà préparée pour ce colis, pas une nouvelle ligne) puis Ctrl+V. Vérifie d’abord que cette ligne a bien ${isOrdRow(e.rowVals) ? 'la commande ' + e.rowVals[ST.x.map.ord] : 'le n° de suivi ' + e.trk}.` : 'dans le WPS, clique sur la case de la colonne A de la première ligne vide puis Ctrl+V.';
+const pasteWhere = e => oldRow(e) ? `dans le WPS, clique sur la case A de la LIGNE ${oldRow(e)._r} (l’ancienne ligne de ${e.code}, à remplacer) puis Ctrl+V.` : inZone(e) ? `dans le WPS, clique sur la case A de la première ligne vide sous le dernier code puis Ctrl+V. Ensuite, vide la ligne ${e.rowNum} dans la zone du client (${isOrdRow(e.rowVals) ? 'commande ' + e.rowVals[ST.x.map.ord] : 'n° de suivi ' + e.trk}) : tout est déjà recopié.` : e.rowNum ? `dans le WPS, clique sur la case A de la LIGNE ${e.rowNum} (la ligne déjà préparée pour ce colis, pas une nouvelle ligne) puis Ctrl+V. Vérifie d’abord que cette ligne a bien ${isOrdRow(e.rowVals) ? 'la commande ' + e.rowVals[ST.x.map.ord] : 'le n° de suivi ' + e.trk}.` : 'dans le WPS, clique sur la case de la colonne A de la première ligne vide puis Ctrl+V.';
 const isSerial = (v, h) => /^\d{5}(\.\d+)?$/.test(String(v)) && /日期|date/i.test(String(h || ''));
 const serialDate = v => { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+v + 1e-6) * 864e5); return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 function lineOf(e) {
@@ -2450,9 +2458,9 @@ $('#bCopy').onclick = async () => {
   else msg('La copie n’a pas marché. Réessaie.', 'err');
 };
 $('#bCopyAll').onclick = async () => {
-  const L = todo(), nl = L.filter(e => !e.rowNum), pr = L.filter(e => e.rowNum); if (!L.length) return;   /* only the lines that are missing: never one already in the WPS */
+  const L = todo(), nl = L.filter(e => !e.rowNum || inZone(e)), pr = L.filter(e => e.rowNum && !inZone(e)), zn = nl.filter(inZone); if (!L.length) return;   /* only the lines that are missing: never one already in the WPS */
   if (!nl.length) return msg('Toutes ces lignes vont sur des lignes déjà préparées : copie-les une par une (bouton Copier de la ligne).', 'warn');
-  if (await copyText(nl.map(lineOf).join('\n'))) { const t = new Date().toISOString(); nl.forEach(e => { e.copied = true; e.upd = t; ST.x.miss.delete(e.code); }); saveAll(); renderList(); msg(nl.length + ' nouvelles lignes copiées. Colle-les en colonne A de la première ligne vide du WPS.' + (pr.length ? `\n${pr.length} colis vont sur des lignes déjà préparées (${pr.map(e => 'ligne ' + e.rowNum).join(', ')}) : copie-les un par un avec leur bouton Copier.` : ''), 'ok'); }
+  if (await copyText(nl.map(lineOf).join('\n'))) { const t = new Date().toISOString(); nl.forEach(e => { e.copied = true; e.upd = t; ST.x.miss.delete(e.code); }); saveAll(); renderList(); msg(nl.length + ' nouvelles lignes copiées. Colle-les en colonne A de la première ligne vide du WPS.' + (pr.length ? `\n${pr.length} colis vont sur des lignes déjà préparées (${pr.map(e => 'ligne ' + e.rowNum).join(', ')}) : copie-les un par un avec leur bouton Copier.` : '') + (zn.length ? `\nEnsuite, vide ces lignes dans la zone du client : ${zn.map(e => e.rowNum).join(', ')}.` : ''), 'ok'); }
 };
 /* « Modifier » : reprendre un colis déjà imprimé (défaut oublié, ID…) et recopier sa ligne, sans nouveau code ni nouvelles étiquettes */
 function startMod(code) {
@@ -2473,7 +2481,7 @@ async function saveMod() {
   keepWas(e, was, before);
   const copied = await copyText(pasteLine(e)); e.copied = copied; if (copied) { e.upd = new Date().toISOString(); ST.x.miss.delete(e.code); ST.x.old.delete(e.code); } saveAll();
   ST.mod = null; ST.cur = e; ST.last = e; setState(copied ? 'copied' : 'printed'); renderList();
-  msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + (e.rowNum || oldRow(e) ? ' (ligne ' + (oldRow(e) || { _r: e.rowNum })._r + ')' : '') + '.' + (again ? pasteLoses(e) : '') : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
+  msg('Modification de ' + e.code + ' enregistrée' + (copied ? ' et ligne recopiée : dans le WPS, colle-la à la place de l’ancienne ligne de ' + e.code + ((e.rowNum && !inZone(e)) || oldRow(e) ? ' (ligne ' + (oldRow(e) || { _r: e.rowNum })._r + ')' : '') + '.' + (again ? pasteLoses(e) : '') : '. Clique « Copier » sur sa ligne.') + (old.sku !== e.sku || old.imei !== e.imei ? '\nSKU ou IMEI changé : réimprime les étiquettes (« Réimprimer la dernière »).' : ''), 'ok');
 }
 /* « Annuler la modification »: leaves the line as it was */
 $('#bCancelMod').onclick = () => {
@@ -2487,7 +2495,7 @@ function renderList() {
   const nc = DB.list.filter(e => !e.copied).length, LS1 = { clash: 'code déjà pris', miss: 'absent du WPS', old: 'WPS pas à jour', late: '—', ok: '✓' };
   $('#listCount').textContent = DB.list.length ? DB.list.length + ' enregistrés · ' + nc + ' non copiés' : '';
   /* newest first on screen (« Copier les lignes qui manquent » keeps the order of registration) */
-  $('#list').innerHTML = [...DB.list].reverse().map(e => { const s = lineState(e); return `<tr${s === 'clash' ? ' class="bad"' : s !== 'ok' ? ' class="nc"' : ''}><td><b>${esc(e.code)}</b>${e.rowNum ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${LS1[s]}</td><td style="white-space:nowrap">${s === 'clash' ? `<button class="rc" data-code="${esc(e.code)}">Nouveau code</button>` : `<button class="cp" data-code="${esc(e.code)}">Copier</button> <button class="mod" data-code="${esc(e.code)}">Modifier</button>`} <button class="del" data-code="${esc(e.code)}">Supprimer</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
+  $('#list').innerHTML = [...DB.list].reverse().map(e => { const s = lineState(e); return `<tr${s === 'clash' ? ' class="bad"' : s !== 'ok' ? ' class="nc"' : ''}><td><b>${esc(e.code)}</b>${e.rowNum && !inZone(e) ? `<br><span class="mut">ligne ${e.rowNum}</span>` : ''}</td><td class="sku">${esc(e.sku)}${zhWords(e.sku) ? ` <em class="zht frOnly noi18n">(${esc(zhWords(e.sku))})</em>` : ''}</td><td>${esc(e.imei)}</td><td>${esc(e.trk)}</td><td>${e.printed && !e.noLabel ? '✓' : '—'}</td><td>${LS1[s]}</td><td style="white-space:nowrap">${s === 'clash' ? `<button class="rc" data-code="${esc(e.code)}">Nouveau code</button>` : `<button class="cp" data-code="${esc(e.code)}">Copier</button> <button class="mod" data-code="${esc(e.code)}">Modifier</button>`} <button class="del" data-code="${esc(e.code)}">Supprimer</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="mut">Rien pour l’instant.</td></tr>';
   $('#bCopyAll').disabled = !todo().length; mini(); todoShow();
 }
 /* a line registered by mistake: it leaves the list and its code is freed. If it was the last code, « Nouveau » gives it again;
@@ -4070,7 +4078,10 @@ const R = [
   [/Code présent deux fois dans cet Excel : (.+?)\. Ligne collée deux fois \? Efface celle en trop dans le WPS\./, '这个 Excel 里编码出现了两次：$1。是不是同一行粘贴了两次？请在 WPS 里删除多余的那一行。'],
   [/L’appareil branché n’est pas celui de ce colis\./, '连接的设备不是这个包裹的设备。'], [/Appareil branché : (\S+)/, '连接的设备：$1'], [/Case IMEI : (\S+)/, 'IMEI 格：$1'],
   [/^(\d+) lignes préparées avec un n° de commande, sans n° de suivi : retrouvées par l’étiquette retour, sinon tape la commande\./, '有 $1 行已准备好订单号但没有物流单号：通过退货标签自动找到，否则请输入订单号。'],
-  [/^ligne (\d+)$/, '第 $1 行'], [/^déjà enregistré : (\S+)$/, '已登记：$1'],
+  [/^ligne (\d+)$/, '第 $1 行'], [/Retrouvé dans la zone du client \(ligne (\d+)\) : ses infos sont reprises\./, '在客户填写的区域找到（第 $1 行）：已带出信息。'],
+  [/dans le WPS, clique sur la case A de la première ligne vide sous le dernier code puis Ctrl\+V\. Ensuite, vide la ligne (\d+) dans la zone du client \((commande|n° de suivi) (.+?)\) : tout est déjà recopié\./, (m, n, k, v) => `在 WPS 里点最后一个编码下面第一个空行的 A 列，然后按 Ctrl+V。再把客户区域的第 ${n} 行清空（${k === 'commande' ? '订单号' : '物流单号'} ${v}）：内容已全部复制过去。`],
+  [/Ensuite, vide ces lignes dans la zone du client : ([\d, ]+)\./, '然后清空客户区域的这些行：$1。'],
+  [/Déjà enregistré, mais encore dans la zone du client : (.+?)\. Vide ces lignes dans le WPS\./, (m, a) => `已登记，但客户区域里还有：${a.replace(/ligne (\d+)/g, '第 $1 行')}。请在 WPS 里清空这些行。`], [/^déjà enregistré : (\S+)$/, '已登记：$1'],
   [/Commande (\S+) déjà enregistrée : (\S+)\. Même colis deux fois \?/, '订单 $1 已登记：$2。是不是同一个包裹登记了两次？'], [/Commande (\S+) trouvée dans la feuille « (.+?) »\./, '在工作表“$2”中找到订单 $1。'],
   [/Commande « (.+?) » pas trouvée dans cet Excel\. Vérifie-la, ou vide la case : le colis ira sur une nouvelle ligne\./, '这个 Excel 里没有订单“$1”。请核对，或清空此格：包裹会登记到新的一行。'],
   [/IMEI différent de celui envoyé pour cette commande \((\S+)\) : c’est peut-être un autre appareil\./, 'IMEI 与这个订单寄出的不同（$1）：可能是另一台设备。'], [/ Vérifie d’abord que cette ligne a bien la commande (\S+?)\.(?=\s|$)/, '请先确认这一行的订单号是 $1。'],
