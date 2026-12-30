@@ -452,6 +452,18 @@ function Lire-CloudConfig([string]$udid) {
   return [ordered]@{ ok = $ok; configured = $cfg; err = $err; raw = $rc }
 }
 
+# extrait le champ Error renvoye par l'iPhone dans les lignes DEBUG de mobileactivationd (sinon masque par Sans-Detail)
+function Resp-Erreur([string]$t) {
+  foreach ($l in ($t -split "`r?`n")) {
+    if ($l -notmatch 'CreateTunnel1SessionInfoRequest response|CreateActivationInfoRequest response|HandleActivationInfoWithSessionRequest response') { continue }
+    try {
+      $j = $l.Trim() | ConvertFrom-Json
+      if ($j.response -and $j.response.Error) { return [string]$j.response.Error }
+    } catch {}
+  }
+  return ''
+}
+
 # go-ios --verbose écrit aussi la réponse d'Apple. Ses lignes de détail sont enlevées avant de chercher une erreur : elles parlent de tout (SIM, réseau...)
 function Sans-Detail([string]$t) { return (@($t -split "`r?`n" | Where-Object { $_ -notmatch '"level":"(DEBUG|TRACE)' }) -join "`n") }
 # vrai blocage iCloud : au lieu d'activer, Apple renvoie une page qui demande le compte du propriétaire (même signe que dans libideviceactivation)
@@ -476,38 +488,48 @@ function Etape([string]$nom, [int]$essai = 1, [int]$max = 3) { Suivi-Ligne ('{"e
 # Seul l'état relu sur l'appareil compte ; il met parfois quelques secondes à passer à « Activated »
 $script:ActTente = @{}
 function Active-Apple($c) {
-  $t0 = Get-Date; $txt = ''; $r = $null; $etat = $null; $n = 0; $maxN = 3
+  $t0 = Get-Date; $txt = ''; $r = $null; $etat = $null; $n = 0; $maxN = 3; $respErr = ''; $noBaseband = $false
   $script:ActTente[$c.udid] = 1
   while ($true) {
     $n++
     Etape 'apple' $n $maxN
     $r = Run $GoIos "activate --udid=$($c.udid) --verbose" $(if ($n -eq 1) { 90000 } else { 45000 })
-    $bloque = Apple-Bloque ($r.out + "`n" + $r.err)
+    $rawAll = ($r.out + "`n" + $r.err)
+    $bloque = Apple-Bloque $rawAll
+    $re = Resp-Erreur $rawAll; if ($re) { $respErr = $re }
     $r.out = Sans-Detail $r.out; $r.err = Sans-Detail $r.err
     $txt = ($r.out + ' ' + $r.err)
     $et = Echec-Type $txt
+    $nilTunnel = ($txt -match 'CreateTunnel1SessionInfoRequest:\s*unexpected Value type <nil>')
     $net = $bloque -or ($r.code -ne 0 -and @('icloud', 'sim') -contains $et)   # refus clair d'Apple : réessayer ne sert à rien
     Etape 'lecture' $n $maxN
+    $imNow = $null
     for ($j = 0; $j -lt 4; $j++) {
-      $etat = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'
+      $info = Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out
+      $etat = Find-Val $info 'ActivationState'
+      $imNow = Find-Val $info 'InternationalMobileEquipmentIdentity'
       if (Est-Active $etat) { Log-Lecteur ('activate ' + $c.productType + ' ok essai=' + $n + ' etat=' + $etat); return [ordered]@{ ok = $true; icloud = 'libre'; run = $r } }
-      if ($net) { break }
+      if ($net -or ($nilTunnel -and $c.productType -like 'iPhone*' -and -not $c.imei -and -not $imNow)) { break }
       Start-Sleep -Milliseconds 1500
     }
+    $noBaseband = ($nilTunnel -and $c.productType -like 'iPhone*' -and -not $c.imei -and -not $imNow)
+    if ($noBaseband -and (-not $c.attendImei -or $n -ge 2)) { $net = $true }
     if (@('delai', 'internet', 'usb') -contains $et) { $maxN = 5 }
     if ($net -or $n -ge $maxN -or ((Get-Date) - $t0).TotalSeconds -gt 180) { break }
-    $raison = switch ($et) { 'usb' { 'liaison USB pas prête' } 'delai' { 'Apple a mis trop de temps (limite 5 s)' } 'internet' { 'pas de réponse d''Apple' } default { 'refusé' } }
+    $raison = switch ($et) { 'usb' { 'liaison USB pas prête' } 'delai' { 'Apple a mis trop de temps (limite 5 s)' } 'internet' { 'pas de réponse d''Apple' } default { if ($noBaseband) { 'pas d''IMEI lu (baseband)' } else { 'refusé' } } }
     Write-Host ('           Pas encore activé (' + $raison + '), essai ' + ($n + 1) + ' sur ' + $maxN + '...') -ForegroundColor Yellow
-    Log-Lecteur ('activate ' + $c.productType + ' essai=' + $n + ' retry type=' + $et + ' code=' + $r.code)
+    Log-Lecteur ('activate ' + $c.productType + ' essai=' + $n + ' retry type=' + $(if ($noBaseband) { 'baseband' } else { $et }) + ' code=' + $r.code + $(if ($respErr) { ' respErr=' + $respErr } else { '' }))
     Start-Sleep -Seconds $(if (@('delai', 'internet') -contains $et) { 2 } else { 4 })
   }
   # go-ios écrit d'abord des avertissements sans intérêt : seulement ses vraies lignes d'erreur
   $errTxt = Erreur-GoIos ($r.out + "`n" + $r.err)
+  if ($respErr -and -not $errTxt.Contains($respErr)) { $errTxt = ($errTxt + ' ; iPhone: ' + $respErr).Trim(' ;') }
   $m = $errTxt; if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
-  $et = Echec-Type $(if ($errTxt) { $errTxt } else { $txt })
+  $et = $(if ($noBaseband) { 'baseband' } else { Echec-Type $(if ($errTxt) { $errTxt } else { $txt }) })
   $why = switch ($(if ($bloque) { 'compte' } else { $et })) {
     'compte' { 'Bloqué par un compte iCloud : Apple demande le compte du propriétaire.' }
     'icloud' { 'Activation refusée : appareil bloqué par un compte iCloud (Localiser)' }
+    'baseband' { 'Activation impossible : l''iPhone n''a pas d''IMEI (probable panne baseband / 无基带).' }
     'usb' { 'Activation pas faite : la liaison USB avec l''appareil a coupé. Ce n''est pas la preuve d''un iCloud : débranche-le, rebranche-le et réessaie.' }
     'delai' { 'Activation impossible : Apple n''a pas répondu à temps (' + $n + ' essais). Réessaie ou utilise 3uTools.' }
     'internet' { 'Activation impossible : pas de connexion à Apple depuis ce PC' }

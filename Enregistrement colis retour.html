@@ -574,7 +574,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.30-4';
+const VERSION = '2026.12.30-5';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -1614,9 +1614,12 @@ function sgHome() {
   else if (free && g && g.L.length && ST.cur && g.code === ST.cur.code) showSugg(g.title, g.L, false, g.more);
   else $('#suggRow').style.display = 'none';
 }
-/* a SKU found by itself: put in the box only when it names no colour or when the client already wrote it on its row (sure). Otherwise the person clicks the colour */
+/* a SKU found by itself: put in the box only when it names no colour, when the client already wrote it on its row (sure),
+   or on M6 when found by IMEI (asked on 30/12; colour buttons stay visible right below in 1 click). Otherwise the person clicks the colour */
+const isM6 = () => !!ST.x && /^m6-?$/i.test(ST.x.prefix || '');
 function autoSku(src, sku, sure) {
   if (sure || !colKey(sku) || /^空包裹/.test(sku)) { $('#fSku').value = sku; ST.auto = ''; afPut(src, '#fSku', sku); }
+  else if (src === 'imei' && isM6()) { $('#fSku').value = sku; ST.auto = sku; afPut(src, '#fSku', sku); afPut(src, 'auto', sku); }
   else { ST.auto = sku; afPut(src, 'auto', sku); }
 }
 /* colours of the SKU of the order: its own, those of the Excel, then the ones not written yet (neu) */
@@ -1804,7 +1807,7 @@ function lookImei() {
   /* the same SKU written two ways (« 17E » / « 17e ») counts once, written the way this company writes it most */
   const byKey = new Map(); for (const [s, n] of e) { const k = skuKey(s) || s.toLowerCase(), c = (x.canon && x.canon.get(k)) || s; byKey.set(c, (byKey.get(c) || 0) + n); }
   const skus = [...byKey].sort((a, b) => b[1] - a[1]).map(([s]) => s);
-  if (!$('#fSku').value.trim() && skus.length === 1) { autoSku('imei', skus[0]); ST.af.imei.of = im; $('#suggRow').style.display = 'none'; const gr = skuKey(skus[0]).split(' ').find(t => t === 'p' || t === 'b'); return (ST.auto ? 'Modèle trouvé avec la commande de cet IMEI : clique la couleur.' : 'SKU repris de la commande de cet IMEI.') + (gr ? ` Grade ${gr.toUpperCase()} d’après la commande : vérifie que c’est bien marqué ${gr.toUpperCase()} sur la boîte.` : ''); }
+  if (!$('#fSku').value.trim() && skus.length === 1) { autoSku('imei', skus[0]); ST.af.imei.of = im; $('#suggRow').style.display = 'none'; const gr = skuKey(skus[0]).split(' ').find(t => t === 'p' || t === 'b'); return ($('#fSku').value.trim() ? 'SKU repris de la commande de cet IMEI.' : 'Modèle trouvé avec la commande de cet IMEI : clique la couleur.') + (gr ? ` Grade ${gr.toUpperCase()} d’après la commande : vérifie que c’est bien marqué ${gr.toUpperCase()} sur la boîte.` : ''); }
   if (!skus.includes($('#fSku').value.trim() || ST.auto)) { showSugg('SKU de cet IMEI dans l’Excel', skus); ST.sgCmd = true; } else $('#suggRow').style.display = 'none';
   return pm || undefined;
 }
@@ -4070,6 +4073,7 @@ const R = [
   [/Bloqué par un compte iCloud : Apple demande le compte du propriétaire\./, '被 iCloud 账号锁住：Apple 要求输入机主账号。'], [/Pas de blocage iCloud : Apple a accepté l'activation\./, '没有 iCloud 锁：Apple 已接受激活。'],
   [/ Le colis (\S+) est noté (avec|sans) ID, corrige-le avec « Modifier »\./, (m, a, b) => ` 包裹 ${a} 登记为${b === 'avec' ? '有' : '无'} ID，请用“修改”改正。`], [/ Choisis « Compte iCloud \/ Google » pour ce colis\./, ' 请为这个包裹选择“有 ID（iCloud / Google）”。'],
   [/Appareil activé, mais la liaison USB a coupé pendant la configuration : débranche-le, rebranche-le et réessaie\./, '设备已激活，但配置时 USB 连接中断：请拔下重新连接再试。'],
+  [/Activation impossible : l['’]iPhone n['’]a pas d['’]IMEI \(probable panne baseband \/ 无基带\)\./, '无法激活：iPhone 没有 IMEI（可能是无基带故障）。'],
   [/Activation impossible : Apple n['’]a pas répondu à temps \((\d+) essais\)\. Réessaie ou utilise 3uTools\./, '无法激活：Apple 超时未响应（已试 $1 次）。请重试，或用 3uTools。'],
   [/Activation impossible : pas de connexion à Apple depuis ce PC/, '无法激活：这台电脑连不上 Apple'],
   [/Activation refusée : l['’](?:appareil|iPhone) demande une carte SIM/, '激活被拒：设备需要插 SIM 卡'],
