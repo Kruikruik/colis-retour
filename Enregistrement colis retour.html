@@ -574,7 +574,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 /* changed at every release: shown on the opening screen and at the bottom of « Réglages » */
-const VERSION = '2026.12.30-1';
+const VERSION = '2026.12.30-2';
 const OPENED = Date.now();
 const $ = s => document.querySelector(s);
 const ST = { x: null, cur: null, last: null, pr: null };
@@ -663,7 +663,7 @@ function keepWas(e, was, before) {
 function inExcel(e) {
   const x = ST.x, R = x && x.byCode && x.byCode.get(norm(e.code)); if (!R) return 'no';
   if (e.was && oldRow(e)) return 'old';
-  const mp = x.map, g = (r, k) => mp[k] != null ? norm(r[mp[k]]) : '', K = ['trk', 'trk2', 'imei'], mine = K.map(k => norm(e[k])).filter(Boolean);
+  const mp = x.map, g = (r, k) => mp[k] != null ? norm(r[mp[k]]) : '', K = ['trk', 'trk2', 'imei'], mine = [...K.map(k => norm(e[k])), e.rowNum && e.rowVals && mp.trk != null ? norm(e.rowVals[mp.trk]) : ''].filter(Boolean);   /* the number already on its prepared row is the one pasted */
   if (R.some(r => K.some(k => { const v = g(r, k); return v && mine.includes(v); }))) return 'same';
   const bare = R.filter(r => !K.some(k => g(r, k))), sk = r => mp.sku != null ? String(r[mp.sku] || '').trim() : '';
   if (bare.some(r => sk(r) && skuKey(sk(r)) === skuKey(e.sku))) return 'same';
@@ -708,7 +708,7 @@ function recode(code) {
   const now = new Date().toISOString(), a = { ...e, code: n, printed: true, copied: false, at: now, upd: now }; delete a.noLabel; delete a.was;
   /* its announced row, only if nobody has filled it meanwhile */
   const r = e.rowNum ? ST.x.rows.find(r => r._r === e.rowNum && !String(r[ST.x.map.code] || '').trim() && (norm(r[ST.x.map.trk]) === norm(e.trk) || (isOrdRow(r) && isOrdRow(e.rowVals) && norm(r[ST.x.map.ord]) === norm(e.rowVals[ST.x.map.ord])))) : null;
-  if (r) a.rowVals = Array.from(r, v => v ?? ''); else { delete a.rowNum; delete a.rowVals; }
+  if (r) a.rowVals = Array.from(r, v => v ?? ''); else { delete a.rowNum; delete a.rowVals; delete a.zone; }
   DB.list = DB.list.filter(x => x !== e); DB.used = DB.used.filter(c => c !== code); (DB.del || (DB.del = {}))[code] = now; useCode(n); DB.list.push(a); saveAll(); if (DEV.autoId.has(code)) { DEV.autoId.set(n, DEV.autoId.get(code)); DEV.autoId.delete(code); }
   ST.mod = null; ST.pr = null; ST.pre = ST.ordR = null; ST.ordBy = ''; ST.trkDone = ''; ST.note = ''; ST.warn = []; ST.auto = ''; ST.sg = null; ST.amb = []; ST.sgCmd = false; ST.af = {}; FOLD.t2 = FOLD.car = FOLD.ord = false; CARAUTO = false; CARMAN = true;
   $('#fSku').value = a.sku || ''; $('#fImei').value = a.imei || ''; $('#fTrk').value = a.trk || ''; $('#fTrk2').value = a.trk2 || ''; $('#fOrd').value = a.ord || ''; setCar(a.car || ''); $('#fDate').value = a.date || today();
@@ -835,14 +835,14 @@ async function readXlsx(buf) {
      IMEI → SKU, tracking → order / SKU / IMEI, order → SKU / IMEI */
   const idx = { imei: new Map(), trk: new Map(), ord: new Map(), sent: new Map(), trkAll: new Map(), ordAll: new Map(), sentOrd: new Map() };   /* sent: IMEI → day it was shipped (shown next to the SKU, nothing else) */
   const addAll = (M, k, o) => { const L = M.get(k); if (L) L.push(o); else M.set(k, [o]); };   /* every line of a number, not only the last one: tells when several devices are possible */
-  const LK = [['imei', [/imei|序列号|串号/i]], ['sku', [/型号/, /产品名称|^品名$|商品名称/]], ['ord', [/订单号|订单编号/]], ['trk', [/物流单号|追踪单号|运单号|快递单号|包裹跟踪码|物流号/]], ['shop', [/店铺|^店$|^平台$/]]];
+  const LK = [['imei', [/imei|序列号|串号/i]], ['sku', [/型号/, /产品名称|^品名$|商品名称/, /^sku$/i]], ['ord', [/订单号|订单编号/, /^order(no\.?|number|n°|id|#)?$/i]], ['trk', [/物流单号|追踪单号|运单号|快递单号|包裹跟踪码|物流号/, /快递号/]], ['shop', [/店铺|^店$|^平台$/]]];
   for (const sh of sheets) {
     let rows; try { rows = await readSheet(sh); } catch { continue; }
     for (let h = 0; h < Math.min(6, rows.length); h++) {
       const hd = rows[h].map(v => String(v ?? '').replace(/\s+/g, '')), m = {};
       for (const [f, res] of LK) for (const re of res) { const i = hd.findIndex((v, k) => v && re.test(v) && !Object.values(m).includes(k) && !(f === 'trk' && /DHL/i.test(v))); if (i >= 0) { m[f] = i; break; } }
       const n0 = m.ord == null && m.imei != null ? hd.indexOf('单号') : -1;   /* order → IMEI sent, only to compare: a customer may send back another device */
-      if (Object.keys(m).length < 2 || (m.imei == null && m.ord == null)) continue;
+      if (Object.keys(m).length + (n0 >= 0 ? 1 : 0) < 2 || (m.imei == null && m.ord == null && n0 < 0)) continue;
       const isMain = sh.name === main.name, sd = isMain ? -1 : hd.findIndex(v => /^(发货|代发|寄出|寄回)(日期|时间)$/.test(v));
       for (const r of rows.slice(h + 1)) {
         const g = k => m[k] != null ? String(r[m[k]] ?? '').trim() : '';
@@ -853,6 +853,7 @@ async function readXlsx(buf) {
         if (im && o.sku) { const e = idx.imei.get(im) || new Map(); e.set(o.sku, (e.get(o.sku) || 0) + 1); idx.imei.set(im, e); }
         if (tr && !isMain) { idx.trk.set(tr, o); addAll(idx.trkAll, tr, o); }
         if (od && (o.sku || o.imei)) { idx.ord.set(od, o); addAll(idx.ordAll, od, o); }
+        else if (!isMain && od0 && od0.length >= 4 && /\d/.test(od0) && od0 !== tr && o.sku) { const o0 = { ...o, imei: '', ord: String(r[n0] ?? '').trim() }; idx.ord.set(od0, o0); addAll(idx.ordAll, od0, o0); }
       }
       break;
     }
@@ -864,8 +865,8 @@ async function readXlsx(buf) {
 /* ---------- codes: prefix-block-number (M6-46-052, blocks of 100) or prefix + number ---------- */
 function parseCode(c) {
   c = String(c || '').trim(); let m = c.match(/^(.*?[^\d])(\d+)-(\d+)$/);
-  if (m) return { p: m[1], b: +m[2], s: +m[3], w: m[3].length, n: +m[2] * 1e6 + +m[3], two: true };
-  m = c.match(/^(.*?[^\d])(\d+)$/); return m ? { p: m[1], b: 0, s: +m[2], w: m[2].length, n: +m[2], two: false } : null;
+  if (m) return { p: m[1], b: +m[2], bw: m[2].length, s: +m[3], w: m[3].length, n: +m[2] * 1e6 + +m[3], two: true };
+  m = c.match(/^(.*?[^\d])(\d+)$/); return m ? { p: m[1], b: 0, bw: 0, s: +m[2], w: m[2].length, n: +m[2], two: false } : null;
 }
 function nextCode() {
   syncAll();
@@ -873,8 +874,9 @@ function nextCode() {
   let best = null; for (const c of all) { const q = parseCode(norm(c)); if (q && q.p === norm(x.prefix) && (!best || q.n > best.n)) best = q; }
   if (!best) return null;
   best.p = x.prefix;
-  if (best.two && best.s >= x.block) return `${best.p}${best.b + 1}-${String(1).padStart(best.w, '0')}`;
-  return best.two ? `${best.p}${best.b}-${String(best.s + 1).padStart(best.w, '0')}` : `${best.p}${String(best.s + 1).padStart(best.w, '0')}`;
+  const blk = b => String(b).padStart(best.bw || 1, '0');
+  if (best.two && best.s >= x.block) return `${best.p}${blk(best.b + 1)}-${String(1).padStart(best.w, '0')}`;
+  return best.two ? `${best.p}${blk(best.b)}-${String(best.s + 1).padStart(best.w, '0')}` : `${best.p}${String(best.s + 1).padStart(best.w, '0')}`;
 }
 
 /* ---------- columns found wrong: chosen by hand, remembered for this company ---------- */
@@ -934,19 +936,19 @@ async function openFile(f) {
     DB.used = DB.used.filter(c => !x.codes.has(norm(c)));
     x.twice = x.dups.filter(c => DB.list.some(e => norm(e.code) === c && inExcel(e) === 'same'));
     /* the zone of the client: rows prepared under the registered ones, after an empty row. Colleagues cut them from there (30/12): the line goes under the last code */
-    { let b = null; const full = new Set(); for (const r of x.rows) { if (r.some(v => String(v ?? '').trim())) full.add(r._r); const q = parseCode(norm(r[mp.code])); if (q && q.p === norm(x.prefix) && (!b || q.n > b.n || (q.n === b.n && r._r > b.r))) b = { n: q.n, r: r._r }; } x.zone = b && !full.has(b.r + 1) ? b.r : Infinity; }
+    { let b = null; const full = new Set(), coded = new Set(); for (const r of x.rows) { if (r.some(v => String(v ?? '').trim())) full.add(r._r); const q = parseCode(norm(r[mp.code])); if (!q || q.p !== norm(x.prefix)) continue; coded.add(r._r); if (!b || q.n > b.n || (q.n === b.n && r._r > b.r)) b = { n: q.n, r: r._r }; } if (b) while (coded.has(b.r + 1)) b.r++; x.zone = b && !full.has(b.r + 1) ? b.r : Infinity; }   /* A31: smaller codes pasted right after the greatest one */
     const pasted = DB.list.filter(e => inZone(e) && inExcel(e) === 'same');
     DB.list = DB.list.filter(e => inExcel(e) !== 'same');   /* in the Excel: done; a code taken by another parcel stays, see inExcel */
     x.fileAt = f.lastModified || Date.now();
-    /* rows prepared with an order number but no tracking number (A9): found by the order. ordDone: orders that already have a registered row */
+    /* rows prepared with an order number (without code): found by the order. ordDone: orders that already have a registered row */
     x.preOrd = new Map(); x.ordDone = new Map();
-    if (mp.ord != null) for (const r of x.rows) { const k = norm(r[mp.ord]), c = String(r[mp.code] || '').trim(); if (k.length < 4 || !/\d/.test(k)) continue; if (c) x.ordDone.set(k, c); else if (!norm(r[mp.trk])) { const L = x.preOrd.get(k); if (L) L.push(r); else x.preOrd.set(k, [r]); } }
+    if (mp.ord != null) for (const r of x.rows) { const k = norm(r[mp.ord]), c = String(r[mp.code] || '').trim(); if (k.length < 4 || !/\d/.test(k)) continue; if (c) x.ordDone.set(k, c); else { const L = x.preOrd.get(k); if (L) L.push(r); else x.preOrd.set(k, [r]); } }
     /* pasted under the last code, but its row is still in the zone of the client: said once */
-    x.reste = pasted.map(e => { const r = ((isOrdRow(e.rowVals) ? x.preOrd.get(norm(e.rowVals[mp.ord])) : x.pre.get(norm(e.rowVals[mp.trk]))) || []).find(r => ['imei', 'sku'].every(k => mp[k] == null || norm(r[mp[k]]) === norm(e.rowVals[mp[k]]))); return r ? `ligne ${r._r} (${e.code})` : ''; }).filter(Boolean);
+    x.reste = pasted.map(e => { const r = ((isOrdRow(e.rowVals) ? (x.preOrd.get(norm(e.rowVals[mp.ord])) || []).filter(isOrdRow) : x.pre.get(norm(e.rowVals[mp.trk]))) || []).find(r => ['imei', 'sku'].every(k => mp[k] == null || norm(r[mp[k]]) === norm(e.rowVals[mp[k]]))); return r ? `ligne ${r._r} (${e.code})` : ''; }).filter(Boolean);
     /* announced rows may have moved in this newer Excel: found again by their tracking number; gone → the line goes on a new row */
     const busy = new Set(), sig = r => ['imei', 'sku'].map(k => mp[k] != null ? norm(r[mp[k]]) : '').join('|');
-    for (const e of DB.list) { if (!e.rowNum) continue; if (isOrdRow(e.rowVals)) { const r = (x.preOrd.get(norm(e.rowVals[mp.ord])) || []).filter(r => !busy.has(r)).find(r => sig(r) === sig(e.rowVals)); if (r) { busy.add(r); e.rowNum = r._r; e.rowVals = Array.from(r, v => v ?? ''); } else { delete e.rowNum; delete e.rowVals; } continue; } const C = (x.pre.get(norm(e.rowVals && e.rowVals[mp.trk]) || norm(e.trk)) || []).filter(r => !busy.has(r)), r = e.rowVals && norm(e.rowVals[mp.trk]) ? C.find(r => sig(r) === sig(e.rowVals)) || (C.length === 1 ? C[0] : null) : null;
-      if (r) { busy.add(r); e.rowNum = r._r; e.rowVals = Array.from(r, v => v ?? ''); } else { delete e.rowNum; delete e.rowVals; } }
+    for (const e of DB.list) { if (!e.rowNum) continue; if (isOrdRow(e.rowVals)) { const L = (x.preOrd.get(norm(e.rowVals[mp.ord])) || []).filter(r => !busy.has(r) && sig(r) === sig(e.rowVals)), r = L.find(isOrdRow) || L.find(r => norm(r[mp.trk]) === norm(e.trk)); if (r) { busy.add(r); e.rowNum = r._r; e.rowVals = Array.from(r, v => v ?? ''); if (inZone(r)) e.zone = true; } else { delete e.rowNum; delete e.rowVals; delete e.zone; } continue; } const C = (x.pre.get(norm(e.rowVals && e.rowVals[mp.trk]) || norm(e.trk)) || []).filter(r => !busy.has(r)), r = e.rowVals && norm(e.rowVals[mp.trk]) ? C.find(r => sig(r) === sig(e.rowVals)) || (C.length === 1 ? C[0] : null) : null;
+      if (r) { busy.add(r); e.rowNum = r._r; e.rowVals = Array.from(r, v => v ?? ''); if (inZone(r)) e.zone = true; } else { delete e.rowNum; delete e.rowVals; delete e.zone; } }
     checkLost(x.fileAt);
     saveAll();
     /* what this client writes in the ID column for a phone nobody could look into, and for « 无法激活 » (only « unknown » values are taken: empty or 无法查看) */
@@ -979,7 +981,7 @@ async function openFile(f) {
     const taken = new Set(DB.list.filter(e => e.rowNum).map(e => e.rowNum));
     for (const [k, a] of x.pre) { const left = a.filter(r => !taken.has(r._r)); if (left.length) x.pre.set(k, left); else x.pre.delete(k); }
     for (const [k, a] of x.preOrd) { const left = a.filter(r => !taken.has(r._r)); if (left.length) x.preOrd.set(k, left); else x.preOrd.delete(k); }
-    x.ordN = [...x.preOrd].reduce((n, [k, a]) => n + (x.ordDone.has(k) ? 0 : a.length), 0); x.ordOn = x.ordN >= 10; $('#lOrd').hidden = !x.idx.ordAll.size;   /* fewer: the box stays behind its link */
+    x.ordN = [...x.preOrd].reduce((n, [k, a]) => n + (x.ordDone.has(k) ? 0 : a.filter(r => !norm(r[mp.trk])).length), 0); x.ordOn = x.ordN >= 10; $('#lOrd').hidden = !(x.idx.ordAll.size || x.preOrd.size || x.ordDone.size);   /* fewer: the box stays behind its link */
     const npre = [...x.pre.values()].reduce((n, a) => n + a.length, 0);
     if (npre) $('#xinfo').innerHTML += `<br><span class="mut">${npre} colis annoncés dans l'Excel sans code (ligne déjà préparée avec le n° de suivi) : en scannant leur n° de suivi, le logiciel remplit leur ligne.</span>`;
     if (x.ordN) $('#xinfo').innerHTML += `<br><span class="mut">${x.ordN} lignes préparées avec un n° de commande, sans n° de suivi : retrouvées par l’étiquette retour, sinon tape la commande.</span>`;
@@ -1155,7 +1157,7 @@ const SEG = { idl: '', pw: '', dp: [] };
 const BLK = /未拆|不开机|白苹果|只显示图标/;
 function idFor(e) {
   const x = ST.x, t = [e.pw, e.dp].filter(Boolean).join(' '); if (/^空包裹/.test(String(e.sku || ''))) return '';
-  if (e.idl === '无基带') return x.baseDp ? (x.idAct ?? '无id') : '无基带';
+  if (e.idl === '无基带') return x.baseDp ? (BLK.test(t) && x.idBlk != null ? x.idBlk : x.idAct ?? '无id') : '无基带';
   if (e.idl) return e.idl;
   if (BLK.test(t) && x.idBlk != null) return x.idBlk;
   if (/无法激活/.test(t) && x.idAct != null) return x.idAct;
@@ -1667,66 +1669,73 @@ function prePick() {
   return S.length ? one(S) : one(R.filter(r => !preSku(r)));
 }
 /* is this prepared row (or the one of this entry) in the zone of the client? */
-const inZone = e => { const n = e && (e._r || e.rowNum); return !!n && n > ST.x.zone && !norm((e.rowVals || e)[ST.x.map.code]); };
+const inZone = e => { if (!e) return false; if (e.zone && e.rowNum && e.rowVals) return true; const n = e._r || e.rowNum; return !!n && n > ST.x.zone && !norm((e.rowVals || e)[ST.x.map.code]); };
 const foundIn = r => inZone(r) ? `Retrouvé dans la zone du client (ligne ${r._r}) : ses infos sont reprises.` : `Colis déjà annoncé dans l'Excel (ligne ${r._r}) : sa ligne sera complétée.`;
 /* a row prepared with its order, without a tracking number */
 const isOrdRow = r => { const mp = ST.x.map; return !!r && mp.ord != null && !norm(r[mp.trk]) && !norm(r[mp.code]) && !!norm(r[mp.ord]); };
 /* the prepared rows of an order; the one of the parcel being filled in is still its own after « Imprimer » */
 function ordRows(k) {
-  const x = ST.x, E = ST.pr && ST.pr.e, L = x.preOrd.get(k) || []; if (!(E && E.rowNum && isOrdRow(E.rowVals) && norm(E.rowVals[x.map.ord]) === k)) return L;
+  const x = ST.x, E = ST.pr && ST.pr.e, L = x.preOrd.get(k) || []; if (!(E && E.rowNum && E.rowVals && x.map.ord != null && norm(E.rowVals[x.map.ord]) === k)) return L;
   const r = [...E.rowVals]; r._r = E.rowNum; return [r, ...L.filter(o => o._r !== r._r)];
 }
 /* the one to fill without asking: a single row (or several exactly alike) and no other parcel registered for this order */
-const ordOne = k => { const L = ordRows(k); return L.length && !ST.x.ordDone.has(k) && L.every(r => !preId(r) && skuKey(preSku(r)) === skuKey(preSku(L[0])) || L.length === 1) ? L[0] : null; };
+const ordOne = k => { const L = ordRows(k).filter(isOrdRow); return L.length && !ST.x.ordDone.has(k) && L.every(r => !preId(r) && skuKey(preSku(r)) === skuKey(preSku(L[0])) || L.length === 1) ? L[0] : null; };
+/* the shop an order brought is taken back when another order is chosen */
+const shopPut = v => { if (!('was' in ST.extra)) ST.extra.was = ST.extra.shop || ''; ST.extra.shop = v; };
+const shopBack = () => { if ('was' in ST.extra) { ST.extra.shop = ST.extra.was; delete ST.extra.was; } };
 function ordTake(r, by) {
-  const mp = ST.x.map, sku = preSku(r), shop = mp.shop != null ? String(r[mp.shop] ?? '').trim() : ''; ST.pre = ST.ordR = r; ST.ordBy = by; if (shop) ST.extra.shop = shop;
+  const mp = ST.x.map, sku = preSku(r), shop = mp.shop != null ? String(r[mp.shop] ?? '').trim() : ''; ST.pre = ST.ordR = r; ST.ordBy = by; if (shop) shopPut(shop);
   if (sku && !$('#fSku').value.trim()) autoSku(by, sku, true);   /* already written in the client's row: kept as it is */
   return foundIn(r);
 }
-/* ---------- search by order number: any part of it. First the prepared rows, then the orders already registered, then those of the other sheets ---------- */
+/* ---------- search by order number: any part of it (with or without hyphens). First the prepared rows, then the orders already registered, then those of the other sheets ---------- */
+const ordKey = s => norm(s).replace(/[-–—]/g, '');
 const ORD = { items: [], i: -1 };
 function ordFind(q) {
-  const x = ST.x, k = norm(q), out = [], seen = new Set(); if (k.length < 3) return out;
-  const rank = o => o === k ? 0 : o.startsWith(k) ? 1 : o.endsWith(k) ? 2 : 3, hit = M => [...M.keys()].filter(o => o.includes(k) && !seen.has(o)).sort((a, b) => rank(a) - rank(b)).slice(0, 12);
-  const own = ST.ordR && norm(ST.ordR[x.map.ord]);
-  for (const o of new Set([...(own && own.includes(k) ? [own] : []), ...hit(x.preOrd)])) { seen.add(o); for (const r of ordRows(o)) out.push({ o, r, sku: preSku(r) }); }
+  const x = ST.x, k = ordKey(q), out = [], seen = new Set(); if (k.length < 3) return out;
+  const rank = o => { const c = ordKey(o); return c === k ? 0 : c.startsWith(k) ? 1 : c.endsWith(k) ? 2 : 3; }, hit = M => [...M.keys()].filter(o => ordKey(o).includes(k) && !seen.has(o)).sort((a, b) => rank(a) - rank(b)).slice(0, 12);
   const done = new Map(x.ordDone); for (const e of DB.list) { const v = norm(e.ord); if (v && e.code !== (ST.cur || {}).code) done.set(v, e.code); }   /* those registered here, not in the Excel yet */
+  const own = ST.ordR && norm(ST.ordR[x.map.ord]);
+  for (const o of new Set([...(own && ordKey(own).includes(k) ? [own] : []), ...hit(x.preOrd)])) { seen.add(o); const d = x.ordDone.get(o) || ''; for (const r of ordRows(o)) out.push({ o, r, sku: preSku(r), preDone: d }); }
   for (const o of hit(done)) { seen.add(o); out.push({ o, done: done.get(o), sku: '' }); }
   if (out.length < 12) for (const o of hit(x.idx.ordAll)) { seen.add(o); out.push({ o, sku: [...new Set(x.idx.ordAll.get(o).map(l => l.sku).filter(Boolean))].join(' / ') }); }
-  return out.sort((a, b) => (a.o !== k) - (b.o !== k)).slice(0, 12);
+  return out.sort((a, b) => (ordKey(a.o) !== k) - (ordKey(b.o) !== k)).slice(0, 12);
 }
 function ordRender() {
   const box = $('#acOrd'), q = $('#fOrd').value.trim(), L = ST.state === 'edit' && !ST.mod ? ordFind(q) : []; ORD.items = L; if (ORD.i >= L.length) ORD.i = L.length - 1;
   if (!L.length) { box.style.display = 'none'; return; }
   const cur = ORD.i >= 0 ? ORD.i : ordDef();
-  box.innerHTML = L.map((a, i) => `<div data-i="${i}" class="${i === cur ? 'on' : ''}"><span class="noi18n"><b>${esc(a.o)}</b>${a.sku ? ' ' + esc(a.sku) : ''}</span><small>${a.r ? 'ligne ' + a.r._r : a.done ? 'déjà enregistré : ' + esc(a.done) : `<span class="noi18n">${esc((x => x.idx.ordAll.get(a.o)[0].sheet)(ST.x))}</span>`}</small></div>`).join('');
+  box.innerHTML = L.map((a, i) => `<div data-i="${i}" class="${i === cur ? 'on' : ''}"><span class="noi18n"><b>${esc(a.o)}</b>${a.sku ? ' ' + esc(a.sku) : ''}</span><small>${a.r ? 'ligne ' + a.r._r + (a.preDone ? ' · déjà enregistré : ' + esc(a.preDone) : '') : a.done ? 'déjà enregistré : ' + esc(a.done) : `<span class="noi18n">${esc((x => x.idx.ordAll.get(a.o)[0].sheet)(ST.x))}</span>`}</small></div>`).join('');
   box.style.display = 'block';
 }
 /* what Enter takes: the only one, or the order typed in full, never one already registered nor one among several rows */
 function ordDef() {
-  const L = ORD.items, k = norm($('#fOrd').value), S = L.filter(a => a.o === k), one = S.length ? S : L; if (one.length > 1 && one.every(a => a.r && a.o === one[0].o) && ordOne(one[0].o)) return L.indexOf(one[0]);
+  const L = ORD.items, k = ordKey($('#fOrd').value), S = L.filter(a => ordKey(a.o) === k), one = S.length ? S : L; if (one.length > 1 && one.every(a => a.r && a.o === one[0].o)) { const r = ordOne(one[0].o); if (r) return L.findIndex(a => a.r && a.r._r === r._r); }
   return one.length === 1 && k.length >= 4 && !one[0].done && !(one[0].r && ST.x.ordDone.has(one[0].o)) ? L.indexOf(one[0]) : -1;
 }
 function ordPick(i) {
   const a = ORD.items[i], x = ST.x; if (!a) return; $('#acOrd').style.display = 'none'; ORD.i = -1;
-  if (ST.ordBy === 'trk') afBack('trk'); afBack('ord'); ST.pre = ST.ordR = null; ST.ordBy = ''; ST.note = ''; $('#fOrd').value = a.o; let m;
+  if (ST.ordBy === 'trk') afBack('trk'); afBack('ord'); shopBack(); ST.pre = ST.ordR = null; ST.ordBy = ''; ST.note = ''; $('#fOrd').value = a.o; let m;
   if (a.r) m = ordTake(a.r, 'ord');
   else if (a.done) { m = ''; msg(`Commande ${a.o} déjà enregistrée : ${a.done}. Même colis deux fois ?`, 'warn'); beep('bad'); ST.ordN = ST.cur.code; setState('edit'); return $('#fOrd').select(); }
   else {
-    const S = [...new Map(x.idx.ordAll.get(a.o).filter(l => l.sku).map(l => [skuKey(l.sku), x.canon.get(skuKey(l.sku)) || l.sku])).values()]; ST.ordBy = 'ord';
+    const L = x.idx.ordAll.get(a.o), S = [...new Map(L.filter(l => l.sku).map(l => [skuKey(l.sku), x.canon.get(skuKey(l.sku)) || l.sku])).values()]; ST.ordBy = 'ord';
+    const SH = [...new Set(L.map(l => l.shop).filter(Boolean))]; if (SH.length === 1 && !ST.extra.shop) shopPut(SH[0]);
     if (S.length === 1 && !$('#fSku').value.trim() && !ST.auto) autoSku('ord', S[0]); else if (S.length > 1) { ST.amb = S; sgHome(); }
-    m = `Commande ${a.o} trouvée dans la feuille « ${x.idx.ordAll.get(a.o)[0].sheet} ».`;
+    m = `Commande ${a.o} trouvée dans la feuille « ${L[0].sheet} ».`;
   }
   beep('ok'); checkInfo(m); setState('edit'); focusNext();
 }
 /* the IMEI sent for this order, when it is known */
 function ordImei() {
-  const x = ST.x, k = norm($('#fOrd').value); if (!k) return []; const L = [...(x.idx.sentOrd.get(k) || [])];
-  if (ST.ordBy === 'ord') L.push(...(x.idx.ordAll.get(k) || []).filter(o => o.sheet !== x.name).map(o => norm(o.imei))); return [...new Set(L.filter(v => /^\d{15}$/.test(v)))];
+  const x = ST.x, k = ordKey($('#fOrd').value); if (!k) return [];
+  const pick = M => [...M].filter(([o]) => ordKey(o) === k).flatMap(([, v]) => v);
+  const L = [...pick(x.idx.sentOrd)];
+  if (ST.ordBy === 'ord') L.push(...pick(x.idx.ordAll).filter(o => o.sheet !== x.name).map(o => norm(o.imei))); return [...new Set(L.filter(v => /^\d{15}$/.test(v)))];
 }
 $('#fOrd').addEventListener('input', e => {
   if (!e.isTrusted || ST.state !== 'edit') return; ORD.i = -1;
-  if (ST.ordR && norm($('#fOrd').value) !== norm(ST.ordR[ST.x.map.ord]) || ST.ordBy) { const by = ST.ordBy, v = $('#fOrd').value; ST.pre = ST.ordR = null; ST.ordBy = ''; if (by === 'ord') afBack('ord'); else if (ST.af.trk) { delete ST.af.trk['#fOrd']; afBack('trk'); } $('#fOrd').value = v; ST.note = ''; checkInfo(); setState('edit'); }
+  if (ST.ordR && norm($('#fOrd').value) !== norm(ST.ordR[ST.x.map.ord]) || ST.ordBy) { const by = ST.ordBy, v = $('#fOrd').value; shopBack(); ST.pre = ST.ordR = null; ST.ordBy = ''; if (by === 'ord') afBack('ord'); else if (ST.af.trk) { delete ST.af.trk['#fOrd']; afBack('trk'); } $('#fOrd').value = v; ST.note = ''; checkInfo(); setState('edit'); }
   ordRender();
 });
 $('#fOrd').addEventListener('focus', () => { if (!ST.ordR) ordRender(); });
@@ -2239,8 +2248,13 @@ function checkInfo(note) {
   if (/^\d{14,16}$/.test(im) && (im.length !== 15 || !luhn(im))) out.warn.push(`IMEI à vérifier : ${im.length === 15 ? 'le dernier chiffre ne correspond pas' : im.length + ' chiffres au lieu de 15'}. Faute de frappe ou mauvais code scanné ?`);
   else if (im.length > 16 && im !== tr && !TRKSURE(im)) out.warn.push('IMEI à vérifier : trop long, deux codes scannés à la suite ? Efface la case et rescanne.');
   if (im.length >= 8 && im === tr && ST.kept !== ST.cur.code && !/^空包裹/.test($('#fSku').value.trim())) out.warn.push('C’est le n° de suivi, pas l’IMEI : scanne l’IMEI de l’appareil. S’il n’en a pas, appuie encore sur Entrée.');
-  const oE = (ST.pr && ST.pr.e) || ST.mod, isPre = !!((ST.pre && !isOrdRow(ST.pre)) || (oE && oE.rowNum && !isOrdRow(oE.rowVals)));
+  const oE = (ST.pr && ST.pr.e) || ST.mod, isPre = !!tr && [ST.pre, oE && oE.rowNum && oE.rowVals].some(r => r && norm(r[mp.trk]) === tr);
   { const L = /^\d{15}$/.test(im) ? ordImei() : []; if (L.length && !L.includes(im) && !(DEV.last && devNums(DEV.last).includes(im) && devNums(DEV.last).some(v => L.includes(v)))) out.warn.push(`IMEI différent de celui envoyé pour cette commande (${L[0]}) : c’est peut-être un autre appareil.`); }
+  { const od = $('#fOrd').value.trim(), ok = ordKey(od);
+    if (ok && tr) { const A = (x.idx.trkAll.get(tr) || []).map(o => o.ord).filter(Boolean), U = [...new Map(A.map(v => [ordKey(v), v])).values()]; if (U.length === 1 && ordKey(U[0]) !== ok) out.warn.push(`Ce n° de suivi correspond à la commande ${U[0]} (pas ${od}) : vérifie que c’est la bonne commande.`); }
+    if (ok && !ST.mod && ST.ordR) { const prevOrd = x.ordDone.get(norm(od)); if (prevOrd) out.warn.push(`Commande ${od} déjà enregistrée : ${prevOrd}. Même colis deux fois ?`); }
+  }
+  { const dv = DEV.last; if (ST.state === 'edit' && !ST.mod && !im && dv && ['pret', 'android'].includes(dv.state) && dv.udid && DEV.used.get(dv.udid) === (ST.cur || {}).code && devReg(dv)) { const r = `L’appareil branché est déjà enregistré (${devReg(dv)}) : branche celui de ce colis.`; if (!out.info.includes(r)) out.info.push(r); } }
   if (tr && tr.length >= 6 && !isPre && !x.pre.has(tr) && !x.trk.has(tr) && (x.trkShape.get(trkShape(tr)) || 0) < Math.max(3, x.trkN * 0.002))
     out.warn.push('N° de suivi « ' + tr + ' » : format jamais vu dans cet Excel. Vérifie que c’est le bon code-barres (et qu’il ne manque pas un chiffre).');
   if (tr && !isPre && !x.pre.has(tr)) { const r = x.trk.get(tr); const l = DB.list.find(e => norm(e.trk) === tr && e.code !== (ST.cur || {}).code); if (r || l) out.warn.push('Ce n° de suivi est déjà enregistré : ' + (r ? r[mp.code] : l.code) + '. Même colis deux fois ?'); }
@@ -2248,7 +2262,7 @@ function checkInfo(note) {
   ST.warn = out.warn;
   msg(out.warn.concat(out.info).join('\n'), out.warn.length ? 'warn' : out.info.length ? 'ok' : '');
   /* double bip once when a new problem appears (not while an IMEI is still being typed) */
-  const sig = out.warn.filter(w => /déjà enregistré|dernier chiffre|pas l’IMEI/.test(w)).join('|'); if (sig && sig !== ST.lastWarn) beep('bad'); ST.lastWarn = sig;
+  const sig = out.warn.filter(w => /déjà enregistré|dernier chiffre|pas l’IMEI|correspond à la commande/.test(w)).join('|'); if (sig && sig !== ST.lastWarn) beep('bad'); ST.lastWarn = sig;
   return out;
 }
 
@@ -2325,16 +2339,20 @@ function curEntry() {
 /* a row announced by the client (prepared in its Excel) for this tracking number: the line goes on that row */
 function attachPre(e) {
   if (e.rowNum) return; ST.pre = prePick(); if (!ST.pre) return;
-  e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? '');
+  e.rowNum = ST.pre._r; e.rowVals = Array.from(ST.pre, v => v ?? ''); if (inZone(ST.pre)) e.zone = true;
   /* only this row leaves the announced rows: the other devices of the same parcel stay */
-  if (isOrdRow(ST.pre)) { const k = norm(ST.pre[ST.x.map.ord]), a = (ST.x.preOrd.get(k) || []).filter(r => r._r !== ST.pre._r); if (a.length) ST.x.preOrd.set(k, a); else ST.x.preOrd.delete(k); return; }
-  const k = norm(e.trk), a = (ST.x.pre.get(k) || []).filter(r => r !== ST.pre && r._r !== ST.pre._r); if (a.length) ST.x.pre.set(k, a); else ST.x.pre.delete(k);
+  const mp = ST.x.map, ko = mp.ord != null ? norm(ST.pre[mp.ord]) : '', kt = mp.trk != null ? norm(ST.pre[mp.trk]) : '';
+  if (ko) { const a = (ST.x.preOrd.get(ko) || []).filter(r => r._r !== ST.pre._r); if (a.length) ST.x.preOrd.set(ko, a); else ST.x.preOrd.delete(ko); }
+  if (kt) { const a = (ST.x.pre.get(kt) || []).filter(r => r !== ST.pre && r._r !== ST.pre._r); if (a.length) ST.x.pre.set(kt, a); else ST.x.pre.delete(kt); }
 }
 /* the tracking number or the device was corrected after printing: the announced row is chosen again (it goes back to the others first) */
-const ordBack = e => { const x = ST.x, r = [...e.rowVals], k = norm(r[x.map.ord]); r._r = e.rowNum; x.preOrd.set(k, [r, ...(x.preOrd.get(k) || []).filter(o => o._r !== r._r)]); };
+const ordBack = e => { const x = ST.x, r = [...e.rowVals], k = norm(r[x.map.ord]); r._r = e.rowNum; if (k) x.preOrd.set(k, [r, ...(x.preOrd.get(k) || []).filter(o => o._r !== r._r)]); };
 function rePre(e) {
-  if (e.rowNum && isOrdRow(e.rowVals)) { ordBack(e); delete e.rowNum; delete e.rowVals; }
-  if (e.rowNum && e.rowVals && norm(e.rowVals[ST.x.map.trk])) { const r = [...e.rowVals]; r._r = e.rowNum; const k = norm(r[ST.x.map.trk]); ST.x.pre.set(k, [r, ...(ST.x.pre.get(k) || []).filter(o => o._r !== r._r)]); delete e.rowNum; delete e.rowVals; }
+  if (e.rowNum && e.rowVals) {
+    if (ST.x.map.ord != null && norm(e.rowVals[ST.x.map.ord])) ordBack(e);
+    if (norm(e.rowVals[ST.x.map.trk])) { const r = [...e.rowVals]; r._r = e.rowNum; const k = norm(r[ST.x.map.trk]); ST.x.pre.set(k, [r, ...(ST.x.pre.get(k) || []).filter(o => o._r !== r._r)]); }
+    delete e.rowNum; delete e.rowVals; delete e.zone;
+  }
   attachPre(e);
 }
 /* cells the client already filled on the announced row stay as they are in the WPS: said when they are not those of the device */
@@ -2344,7 +2362,7 @@ function rowWarn() {
   const say = (w, v) => out.push(`Ligne ${n} du WPS : elle contient déjà ${w} « ${v} », il ne sera pas remplacé. Corrige-le à la main après avoir collé.`);
   if (im.length >= 8 && preId(r) && preId(r) !== im) say('l’IMEI', preId(r));
   if (sk && preSku(r) && skuKey(preSku(r)) !== skuKey(sk)) say('le modèle', preSku(r));
-  if (own && t && norm(r[mp.trk]) && norm(r[mp.trk]) !== t) say('le n° de suivi', norm(r[mp.trk]));
+  if (t && norm(r[mp.trk]) && norm(r[mp.trk]) !== t) say('le n° de suivi', norm(r[mp.trk]));
   return out;
 }
 /* the warnings already accepted for this parcel, with the numbers they are about */
@@ -2413,7 +2431,8 @@ $('#bReprint').onclick = () => {
 };
 
 /* ---------- copy for the WPS: each value in its own column of this Excel, from column A ---------- */
-const pasteWhere = e => oldRow(e) ? `dans le WPS, clique sur la case A de la LIGNE ${oldRow(e)._r} (l’ancienne ligne de ${e.code}, à remplacer) puis Ctrl+V.` : inZone(e) ? `dans le WPS, clique sur la case A de la première ligne vide sous le dernier code puis Ctrl+V. Ensuite, vide la ligne ${e.rowNum} dans la zone du client (${isOrdRow(e.rowVals) ? 'commande ' + e.rowVals[ST.x.map.ord] : 'n° de suivi ' + e.trk}) : tout est déjà recopié.` : e.rowNum ? `dans le WPS, clique sur la case A de la LIGNE ${e.rowNum} (la ligne déjà préparée pour ce colis, pas une nouvelle ligne) puis Ctrl+V. Vérifie d’abord que cette ligne a bien ${isOrdRow(e.rowVals) ? 'la commande ' + e.rowVals[ST.x.map.ord] : 'le n° de suivi ' + e.trk}.` : 'dans le WPS, clique sur la case de la colonne A de la première ligne vide puis Ctrl+V.';
+const rowTrk = e => norm(e.rowVals && e.rowVals[ST.x.map.trk]) || e.trk;   /* what its prepared row says, even when another number was scanned */
+const pasteWhere = e => oldRow(e) ? `dans le WPS, clique sur la case A de la LIGNE ${oldRow(e)._r} (l’ancienne ligne de ${e.code}, à remplacer) puis Ctrl+V.` : inZone(e) ? `dans le WPS, clique sur la case A de la première ligne vide sous le dernier code puis Ctrl+V. Ensuite, vide la ligne ${e.rowNum} dans la zone du client (${isOrdRow(e.rowVals) ? 'commande ' + e.rowVals[ST.x.map.ord] : 'n° de suivi ' + rowTrk(e)}) : tout est déjà recopié.` : e.rowNum ? `dans le WPS, clique sur la case A de la LIGNE ${e.rowNum} (la ligne déjà préparée pour ce colis, pas une nouvelle ligne) puis Ctrl+V. Vérifie d’abord que cette ligne a bien ${isOrdRow(e.rowVals) ? 'la commande ' + e.rowVals[ST.x.map.ord] : 'le n° de suivi ' + rowTrk(e)}.` : 'dans le WPS, clique sur la case de la colonne A de la première ligne vide puis Ctrl+V.';
 const isSerial = (v, h) => /^\d{5}(\.\d+)?$/.test(String(v)) && /日期|date/i.test(String(h || ''));
 const serialDate = v => { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+v + 1e-6) * 864e5); return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 function lineOf(e) {
@@ -2510,8 +2529,10 @@ const onList = async e => {
   if (!confirm(`Supprimer ${code} (${ent.sku}) ?\n\n• Jette les étiquettes déjà imprimées avec ce code.` + (ent.copied ? '\n• La ligne a déjà été copiée : si elle est collée dans le WPS, supprime-la aussi là-bas.' : ''))) return;
   DB.list = DB.list.filter(x => x.code !== code); DB.used = DB.used.filter(c => c !== code); (DB.del || (DB.del = {}))[code] = new Date().toISOString(); saveAll();
   /* a row announced by the client goes back to the announced rows: scanning its tracking number finds it again */
-  if (ST.x && ent.rowNum && isOrdRow(ent.rowVals)) ordBack(ent);
-  else if (ST.x && ent.rowNum && ent.rowVals && ent.trk) { const r = [...ent.rowVals]; r._r = ent.rowNum; const k = norm(ent.trk); ST.x.pre.set(k, [r, ...(ST.x.pre.get(k) || []).filter(o => o._r !== r._r)]); }
+  if (ST.x && ent.rowNum && ent.rowVals) {
+    if (ST.x.map.ord != null && norm(ent.rowVals[ST.x.map.ord])) ordBack(ent);
+    if (norm(ent.rowVals[ST.x.map.trk])) { const r = [...ent.rowVals]; r._r = ent.rowNum; const k = norm(r[ST.x.map.trk]); ST.x.pre.set(k, [r, ...(ST.x.pre.get(k) || []).filter(o => o._r !== r._r)]); }
+  }
   devFree(code);
   if (ST.last && ST.last.code === code) ST.last = null;
   if (ST.cur && ST.cur.code === code) { ST.cur = null; setState('idle'); } else setState(ST.state || 'idle');
@@ -4078,7 +4099,8 @@ const R = [
   [/Code présent deux fois dans cet Excel : (.+?)\. Ligne collée deux fois \? Efface celle en trop dans le WPS\./, '这个 Excel 里编码出现了两次：$1。是不是同一行粘贴了两次？请在 WPS 里删除多余的那一行。'],
   [/L’appareil branché n’est pas celui de ce colis\./, '连接的设备不是这个包裹的设备。'], [/Appareil branché : (\S+)/, '连接的设备：$1'], [/Case IMEI : (\S+)/, 'IMEI 格：$1'],
   [/^(\d+) lignes préparées avec un n° de commande, sans n° de suivi : retrouvées par l’étiquette retour, sinon tape la commande\./, '有 $1 行已准备好订单号但没有物流单号：通过退货标签自动找到，否则请输入订单号。'],
-  [/^ligne (\d+)$/, '第 $1 行'], [/Retrouvé dans la zone du client \(ligne (\d+)\) : ses infos sont reprises\./, '在客户填写的区域找到（第 $1 行）：已带出信息。'],
+  [/^ligne (\d+) · déjà enregistré : (\S+)$/, '第 $1 行 · 已登记：$2'], [/^ligne (\d+)$/, '第 $1 行'], [/Retrouvé dans la zone du client \(ligne (\d+)\) : ses infos sont reprises\./, '在客户填写的区域找到（第 $1 行）：已带出信息。'],
+  [/Ce n° de suivi correspond à la commande (.+?) \(pas (.+?)\) : vérifie que c’est la bonne commande\./, '这个物流单号对应的是订单 $1（不是 $2）：请核对是否是正确的订单。'],
   [/dans le WPS, clique sur la case A de la première ligne vide sous le dernier code puis Ctrl\+V\. Ensuite, vide la ligne (\d+) dans la zone du client \((commande|n° de suivi) (.+?)\) : tout est déjà recopié\./, (m, n, k, v) => `在 WPS 里点最后一个编码下面第一个空行的 A 列，然后按 Ctrl+V。再把客户区域的第 ${n} 行清空（${k === 'commande' ? '订单号' : '物流单号'} ${v}）：内容已全部复制过去。`],
   [/Ensuite, vide ces lignes dans la zone du client : ([\d, ]+)\./, '然后清空客户区域的这些行：$1。'],
   [/Déjà enregistré, mais encore dans la zone du client : (.+?)\. Vide ces lignes dans le WPS\./, (m, a) => `已登记，但客户区域里还有：${a.replace(/ligne (\d+)/g, '第 $1 行')}。请在 WPS 里清空这些行。`], [/^déjà enregistré : (\S+)$/, '已登记：$1'],
