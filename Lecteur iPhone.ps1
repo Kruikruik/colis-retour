@@ -407,7 +407,8 @@ function Log-Lecteur([string]$msg) {
       Remove-Item -LiteralPath $old -ErrorAction SilentlyContinue
       Move-Item -LiteralPath $LogFile -Destination $old -Force -ErrorAction SilentlyContinue
     }
-    $s = ($msg -replace '\b\d{14,16}\b', '[IMEI]' -replace '\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b', '[UDID]' -replace '\b[0-9A-Fa-f]{40}\b', '[UDID]' -replace '[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[EMAIL]')
+    $s = ($msg -replace '(?i)"(?:SerialNumber|UniqueDeviceID|InternationalMobileEquipmentIdentity\d?)"\s*:\s*"[^"]+"', '"[ID]":"[MASK]"' -replace '\b\d{14,16}\b', '[IMEI]' -replace '\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b', '[UDID]' -replace '\b[0-9A-Fa-f]{40}\b', '[UDID]' -replace '[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[EMAIL]')
+    if ($s.Length -gt 2000) { $s = $s.Substring(0, 2000) }
     [System.IO.File]::AppendAllText($LogFile, ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $s + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
   } catch {}
 }
@@ -425,6 +426,32 @@ function Echec-Type([string]$t) {
   if ($t -match '(?i)\bsim\b') { return 'sim' }
   return ''
 }
+# extrait les vraies lignes d'erreur de go-ios (sans les WARN/INFO/DEBUG ni le JSON normal de reponse)
+function Erreur-GoIos([string]$t) {
+  $er = @(foreach ($l in ($t -split "`r?`n")) {
+    $l = $l.Trim(); $j = $null
+    if ($l.StartsWith('{')) { try { $j = $l | ConvertFrom-Json } catch {} }
+    if ($j) {
+      if ([string]$j.level -match '(?i)^(error|fatal)$') {
+        $rep = ''; if ($j.response) { try { $rep = ' ' + (ConvertTo-Json $j.response -Depth 6 -Compress) } catch { $rep = ' ' + [string]$j.response } }
+        ([string]$j.msg + ' ' + [string]$j.err + ' ' + [string]$j.error + $rep).Trim()
+      } elseif (-not $j.level -and ($j.err -or $j.error -or [string]$j.Status -match '(?i)^error$')) {
+        ([string]$j.msg + ' ' + [string]$j.err + ' ' + [string]$j.error + ' ' + [string]$j.Status).Trim()
+      }
+    } elseif ($l) { $l }
+  })
+  return (($er -join ' ; ') -replace '\s+', ' ').Trim()
+}
+
+# lit la configuration cloud de l'iPhone : permet de verifier que mcinstall est pret et qu'aucune config n'est deja posee
+function Lire-CloudConfig([string]$udid) {
+  $rc = Run $GoIos "prepare cloudconfig --udid=$udid" 10000
+  $err = Erreur-GoIos ($rc.out + "`n" + $rc.err)
+  $ok = ($rc.code -eq 0 -and -not $err)
+  $cfg = ($ok -and $rc.out -match '(?i)"IsConfigured"\s*:\s*true|"OrganizationName"\s*:\s*"[^"]+"|"CloudConfigurationUIComplete"\s*:\s*true')
+  return [ordered]@{ ok = $ok; configured = $cfg; err = $err; raw = $rc }
+}
+
 # go-ios --verbose écrit aussi la réponse d'Apple. Ses lignes de détail sont enlevées avant de chercher une erreur : elles parlent de tout (SIM, réseau...)
 function Sans-Detail([string]$t) { return (@($t -split "`r?`n" | Where-Object { $_ -notmatch '"level":"(DEBUG|TRACE)' }) -join "`n") }
 # vrai blocage iCloud : au lieu d'activer, Apple renvoie une page qui demande le compte du propriétaire (même signe que dans libideviceactivation)
@@ -474,10 +501,10 @@ function Active-Apple($c) {
     Log-Lecteur ('activate ' + $c.productType + ' essai=' + $n + ' retry type=' + $et + ' code=' + $r.code)
     Start-Sleep -Seconds $(if (@('delai', 'internet') -contains $et) { 2 } else { 4 })
   }
-  # go-ios écrit d'abord des avertissements sans intérêt : seulement ses lignes d'erreur
-  $er = @(foreach ($l in ($txt -split "`r?`n")) { $j = $null; if ($l.Trim().StartsWith('{')) { try { $j = $l.Trim() | ConvertFrom-Json } catch {} }; if ($j -and [string]$j.level -match '(?i)error|fatal') { ([string]$j.msg + ' ' + [string]$j.err + ' ' + [string]$j.error).Trim() } })
-  $m = $(if ($er.Count) { $er -join ' ; ' } else { $txt.Trim() }) -replace '\s+', ' '; if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
-  $et = Echec-Type $txt
+  # go-ios écrit d'abord des avertissements sans intérêt : seulement ses vraies lignes d'erreur
+  $errTxt = Erreur-GoIos ($r.out + "`n" + $r.err)
+  $m = $errTxt; if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+  $et = Echec-Type $(if ($errTxt) { $errTxt } else { $txt })
   $why = switch ($(if ($bloque) { 'compte' } else { $et })) {
     'compte' { 'Bloqué par un compte iCloud : Apple demande le compte du propriétaire.' }
     'icloud' { 'Activation refusée : appareil bloqué par un compte iCloud (Localiser)' }
@@ -488,7 +515,7 @@ function Active-Apple($c) {
     default { if ($c.fmip -eq $true) { 'Apple a refusé l''activation ' + $n + ' fois et « Localiser » est activé : sûrement bloqué par un compte iCloud.' } else { 'Apple a refusé l''activation ' + $n + ' fois, sans dire pourquoi. Réessaie, ou active-le avec 3uTools pour voir la raison.' } }
   }
   Write-Host ('           ' + $why + '  ' + $m) -ForegroundColor Red
-  Log-Lecteur ('activate ' + $c.productType + ' echec essais=' + $n + ' type=' + $(if ($bloque) { 'compte' } else { $et }) + ' etat=' + $etat + ' detail=' + $m)
+  Log-Lecteur ('activate ' + $c.productType + ' echec essais=' + $n + ' type=' + $(if ($bloque) { 'compte' } else { $et }) + ' etat=' + $etat + ' detail=' + $errTxt)
   if ($bloque) { $m = '' }   # la réponse d'Apple suffit, l'erreur technique de go-ios n'apprend rien
   $cause = $(if ($bloque) { 'icloud' } elseif ($et -eq 'delai') { 'internet' } else { [string]$et })
   return [ordered]@{ ok = $false; icloud = $(if ($bloque -or $et -eq 'icloud') { 'bloque' } else { '' }); cause = $cause; message = $why; detail = $m; run = $r; state = $etat }
@@ -578,7 +605,7 @@ function Prepare-Device {
   $c = $script:Cur
   if ($c.state -ne 'pret' -or -not $c.udid) { return [ordered]@{ ok = $false; message = 'Aucun iPhone prêt branché.' } }
   if ($Tool -ne 'go-ios') { return [ordered]@{ ok = $false; message = 'Il faut go-ios pour ça.' } }
-  # l'état lu au branchement peut être vieux (activé entre-temps à la main, par « Vérifier l'iCloud » ou par 3uTools) : on le relit toujours
+  # l'état lu au branchement peut être vieux (activé entre-temps à la main ou par 3uTools) : on le relit toujours
   $auto = $false; try { if ($script:Body) { $auto = [bool](($script:Body | ConvertFrom-Json).auto) } } catch {}
   $a0 = Find-Val (Parse-Json (Run $GoIos "info --udid=$($c.udid)" 15000).out) 'ActivationState'
   if ($a0) { $c.activation = $a0 }
@@ -589,7 +616,12 @@ function Prepare-Device {
     $v = Active-Apple $c
     $raw.activate = $v.run; $script:Raw = $raw
     if (-not $v.ok) { $script:Cur.state = 'lecture'; return [ordered]@{ ok = $false; icloud = $v.icloud; cause = $v.cause; vientActif = $false; message = $v.message; detail = $v.detail } }
-    Start-Sleep -Seconds 2   # laisse le service USB de l'iPhone finir l'activation avant prepare
+    # attend que le service mcinstall soit pret apres l'activation (au plus ~16 s)
+    for ($w = 0; $w -lt 8; $w++) {
+      Start-Sleep -Seconds 2
+      $cc0 = Lire-CloudConfig $c.udid
+      if ($cc0.ok) { break }
+    }
   }
   # Apple a accepté l'activation demandée d'ici : pas de blocage iCloud, même si « Localiser » est encore écrit dans sa mémoire
   $vientActif = $script:ActTente.ContainsKey([string]$c.udid)
@@ -600,12 +632,26 @@ function Prepare-Device {
   if ($sup) { $a += " --certfile=`"$SupDer`" --orgname=DJTECH" }
   Etape 'ecrans'
   $r = Run $GoIos $a 120000
-  if ($r.code -ne 0 -and (Echec-Type ($r.out + ' ' + $r.err)) -eq 'usb') { Start-Sleep -Seconds 4; $r = Run $GoIos $a 60000 }   # liaison pas prête juste après l'activation
+  $err1 = Erreur-GoIos ($r.out + "`n" + $r.err)
+  $prepOk = ($r.code -eq 0 -and -not $err1)
+  if (-not $prepOk) {
+    Log-Lecteur ('prepare ' + $c.productType + ' essai1 code=' + $r.code + ' err=' + $err1)
+    if ((Echec-Type $err1) -eq 'usb') {
+      Start-Sleep -Seconds 4
+      $cc1 = Lire-CloudConfig $c.udid
+      if (-not $cc1.configured) {
+        $r = Run $GoIos $a 60000
+      } else {
+        Log-Lecteur ('prepare ' + $c.productType + ' pas de relance : cloudconfig deja present')
+      }
+    }
+  }
   $raw.prepare = $r; $script:Raw = $raw
-  $txt = ($r.out + ' ' + $r.err); $m = ($txt.Trim() -replace '\s+', ' '); if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
-  $prepOk = ($r.code -eq 0 -and $txt -notmatch '(?i)"level":"(error|fatal)"|failed|error:')
+  $errTxt = Erreur-GoIos ($r.out + "`n" + $r.err)
+  $m = $errTxt; if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+  $prepOk = ($r.code -eq 0 -and -not $errTxt)
   # Wi-Fi : profil installé tant que l'iPhone est encore branché, puis redémarrage pour sortir du chargement infini
-  $wifiMsg = ''; $wifiOk = $false
+  $wifiMsg = ''; $wifiOk = $false; $wifiErr = ''
   if ($wifi -and $wifi.ssid -and $sup -and $prepOk) {
     Start-Sleep -Seconds 2
     Etape 'wifi'
@@ -614,7 +660,9 @@ function Prepare-Device {
     for ($i = 0; $i -lt 3; $i++) {
       $rw = Run $GoIos "profile add `"$pf`" --p12file=`"$SupP12`" --password=$SupPwd --udid=$($c.udid)" 30000
       $raw.wifi = $rw
-      if ($rw.code -eq 0 -and ($rw.out + $rw.err) -notmatch '(?i)"level":"(error|fatal)"') { $wifiMsg = ' Wi-Fi « ' + $wifi.ssid + ' » installé.'; $wifiOk = $true; break }
+      $we = Erreur-GoIos ($rw.out + "`n" + $rw.err)
+      if ($rw.code -eq 0 -and -not $we) { $wifiMsg = ' Wi-Fi « ' + $wifi.ssid + ' » installé.'; $wifiOk = $true; $wifiErr = ''; break }
+      $wifiErr = $we
       if ($i -lt 2) { Start-Sleep -Seconds 5 }
     }
     Remove-Item -LiteralPath $pf -ErrorAction SilentlyContinue
@@ -626,8 +674,9 @@ function Prepare-Device {
     Etape 'redemarrage'
     $rr = Run $GoIos "reboot --udid=$($c.udid)" 15000
     $raw.reboot = $rr; $script:Raw = $raw
-    $rebOk = ($rr.code -eq 0 -and ($rr.out + $rr.err) -notmatch '(?i)"level":"(error|fatal)"|failed|error:')
-    Log-Lecteur ('prepare ' + $c.productType + ' ok wifi=' + $wifiOk + ' reboot=' + $rebOk + $(if (-not $rebOk) { ' err=' + (($rr.out + ' ' + $rr.err).Trim() -replace '\s+', ' ') } else { '' }))
+    $rebErr = Erreur-GoIos ($rr.out + "`n" + $rr.err)
+    $rebOk = ($rr.code -eq 0 -and -not $rebErr)
+    Log-Lecteur ('prepare ' + $c.productType + ' ok wifi=' + $wifiOk + $(if ($wifiErr) { ' wifiErr=' + $wifiErr } else { '' }) + ' reboot=' + $rebOk + $(if (-not $rebOk -and $rebErr) { ' rebErr=' + $rebErr } else { '' }))
     $script:Cur.state = 'lecture'
     Write-Host ('           Écrans de démarrage passés.' + $(if ($rebOk) { ' Redémarrage lancé.' } else { ' Redémarrage auto non confirmé.' })) -ForegroundColor Green
     if ($wifiMsg) { Write-Host ('          ' + $wifiMsg) -ForegroundColor Green }
@@ -635,12 +684,13 @@ function Prepare-Device {
     return [ordered]@{ ok = $true; vientActif = $vientActif; message = $finMsg + $wifiMsg }
   }
   $script:Cur.state = 'lecture'
-  Log-Lecteur ('prepare ' + $c.productType + ' echec code=' + $r.code + ' detail=' + $m)
+  Log-Lecteur ('prepare ' + $c.productType + ' echec code=' + $r.code + ' detail=' + $errTxt)
   Write-Host ('           Échec : ' + $m) -ForegroundColor Red
+  $et = Echec-Type $errTxt
   $why = 'La configuration automatique n''a pas marché'
-  if ((Echec-Type $txt) -eq 'usb') { $why = 'Appareil activé, mais la liaison USB a coupé pendant la configuration : débranche-le, rebranche-le et réessaie.' }
-  elseif ($txt -match '(?i)setup|already|cloud\s*config') { $why = 'Impossible : l''iPhone n''est plus sur l''écran « Bonjour » (il faut qu''il soit remis à zéro)' }
-  return [ordered]@{ ok = $false; vientActif = $vientActif; message = $why; detail = $m }
+  if ($et -eq 'usb') { $why = 'Appareil activé, mais la liaison USB a coupé pendant la configuration : débranche-le, rebranche-le et réessaie.' }
+  elseif ($errTxt -match '(?i)setting cloud config|\b14002\b|already.*config') { $why = 'L''iPhone a déjà une configuration : remets-le à zéro et réessaie.' }
+  return [ordered]@{ ok = $false; cause = $et; vientActif = $vientActif; message = $why; detail = $m }
 }
 
 # ================= Tests appareils : diagnostic USB (/diag) et page de tests sur le téléphone (/test-mobile) =================
